@@ -111,7 +111,15 @@ SVG Path with simplification:
 
 ![Rough.js US map](https://roughjs.com/images/m6.png)
 
-[View examples here](https://github.com/pshihn/rough/wiki/Examples)
+Browse the [Canvas examples](visual-tests/canvas/) and [SVG examples](visual-tests/svg/). To run them locally, build Rough.js and serve the examples from the repository root with Vite:
+
+```sh
+npm ci
+npm run build
+npx vite --port 8000
+```
+
+Open `http://localhost:8000/visual-tests/canvas/rectangle.html` or `http://localhost:8000/visual-tests/svg/rectangle.html`.
 
 ## API & Documentation
 
