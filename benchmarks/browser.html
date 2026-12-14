@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rough.js v4.6.6 vs v5 — Browser Benchmark Suite</title>
+  <style>
+    body { margin: 0; padding: 24px; font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
+    h1 { margin: 0 0 8px; font-size: 20px; }
+    p { margin: 0 0 16px; color: #475569; font-size: 14px; }
+    button { padding: 8px 16px; font-size: 14px; border-radius: 6px; border: 1px solid #cbd5e1; background: #2563eb; color: #fff; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: wait; }
+    table { width: 100%; border-collapse: collapse; margin-top: 18px; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    th, td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 13px; }
+    th { background: #f1f5f9; font-weight: 600; }
+    td.num { font-family: ui-monospace, monospace; text-align: right; }
+    .fast { color: #15803d; font-weight: 700; }
+    .stage { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+    canvas, svg { width: 100%; height: 220px; background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Rough.js v4.6.6 vs. v5 Browser Benchmark</h1>
+  <p>Side-by-side Canvas2D (immediate, retained, lazy Path2D cache) and SVG DOM construction comparison.</p>
+  <button id="runBtn">Run All Benchmarks</button>
+  <span id="status" style="margin-left:12px;font-size:13px;color:#475569;"></span>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Workload</th>
+        <th style="text-align:right">v4.6.6 (ms)</th>
+        <th style="text-align:right">v5 (ms)</th>
+        <th style="text-align:right">Speedup</th>
+        <th>Notes</th>
+      </tr>
+    </thead>
+    <tbody id="results"></tbody>
+  </table>
+
+  <div class="stage">
+    <canvas id="benchCanvas" width="800" height="400"></canvas>
+    <svg id="benchSvg" width="800" height="400" viewBox="0 0 800 400"></svg>
+  </div>
+
+  <script type="module">
+    import roughV4 from './baselines/rough-v4.6.6.esm.js';
+    import roughV5 from '../bundled/rough.esm.js';
+
+    const canvas = document.getElementById('benchCanvas');
+    const ctx = canvas.getContext('2d');
+    const svg = document.getElementById('benchSvg');
+    const tbody = document.getElementById('results');
+    const statusEl = document.getElementById('status');
+    const runBtn = document.getElementById('runBtn');
+
+    function addRow(name, v4Ms, v5Ms, notes = '') {
+      const speedup = v4Ms / Math.max(0.001, v5Ms);
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${name}</td>
+        <td class="num">${v4Ms.toFixed(2)}</td>
+        <td class="num">${v5Ms.toFixed(2)}</td>
+        <td class="num ${speedup >= 1.1 ? 'fast' : ''}">${speedup.toFixed(2)}×</td>
+        <td>${notes}</td>
+      `;
+      tbody.appendChild(tr);
+      return { name, v4Ms, v5Ms, speedup, notes };
+    }
+
+    async function runBenchmarks() {
+      runBtn.disabled = true;
+      tbody.innerHTML = '';
+      const report = [];
+      const rc4 = roughV4.canvas(canvas);
+      const rc5 = roughV5.canvas(canvas);
+      const rs4 = roughV4.svg(svg);
+      const rs5 = roughV5.svg(svg);
+
+      const yieldFrame = () => new Promise((r) => requestAnimationFrame(r));
+
+      // 1. Canvas immediate mode: 500 hachured rectangles
+      statusEl.textContent = 'Running Canvas immediate mode...';
+      await yieldFrame();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const t4Imm0 = performance.now();
+      for (let i = 0; i < 500; i++) {
+        rc4.rectangle((i * 37) % 680, (i * 23) % 310, 90, 60, {
+          seed: i + 1, roughness: 1, fill: '#f97316', fillStyle: 'hachure', hachureGap: 6,
+        });
+      }
+      const t4Imm = performance.now() - t4Imm0;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const t5Imm0 = performance.now();
+      for (let i = 0; i < 500; i++) {
+        rc5.rectangle((i * 37) % 680, (i * 23) % 310, 90, 60, {
+          seed: i + 1, roughness: 1, fill: '#3b82f6', fillStyle: 'hachure', fillOptions: { gap: 6 },
+        });
+      }
+      const t5Imm = performance.now() - t5Imm0;
+      report.push(addRow('Canvas Immediate (500 hachured rects)', t4Imm, t5Imm, 'generate + draw'));
+
+      // 2. Canvas retained mode: redraw 500 cached Drawables x 30 frames (exercises lazy Path2D cache)
+      statusEl.textContent = 'Running Canvas retained redraws (30 frames)...';
+      await yieldFrame();
+      const cached4 = Array.from({ length: 500 }, (_, i) =>
+        rc4.generator.rectangle((i * 37) % 680, (i * 23) % 310, 90, 60, {
+          seed: i + 1, roughness: 1, fill: '#f97316', fillStyle: 'hachure', hachureGap: 6,
+        }),
+      );
+      const cached5 = Array.from({ length: 500 }, (_, i) =>
+        rc5.generator.rectangle((i * 37) % 680, (i * 23) % 310, 90, 60, {
+          seed: i + 1, roughness: 1, fill: '#3b82f6', fillStyle: 'hachure', fillOptions: { gap: 6 },
+        }),
+      );
+
+      const t4Ret0 = performance.now();
+      for (let f = 0; f < 30; f++) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < cached4.length; i++) rc4.draw(cached4[i]);
+      }
+      const t4Ret = performance.now() - t4Ret0;
+
+      const t5Ret0 = performance.now();
+      for (let f = 0; f < 30; f++) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < cached5.length; i++) rc5.draw(cached5[i]);
+      }
+      const t5Ret = performance.now() - t5Ret0;
+      report.push(addRow('Canvas Retained (500 shapes × 30 frames)', t4Ret, t5Ret, 'v5 lazy 2nd-draw Path2D cache'));
+
+      // 3. SVG DOM construction: 300 hachured rectangles
+      statusEl.textContent = 'Running SVG DOM construction...';
+      await yieldFrame();
+      svg.replaceChildren();
+      const t4Svg0 = performance.now();
+      const frag4 = document.createDocumentFragment();
+      for (let i = 0; i < 300; i++) {
+        frag4.appendChild(rs4.rectangle((i * 37) % 680, (i * 23) % 310, 90, 60, {
+          seed: i + 1, roughness: 1, fill: '#f97316', fillStyle: 'hachure', hachureGap: 6, fixedDecimalPlaceDigits: 2,
+        }));
+      }
+      svg.appendChild(frag4);
+      const t4Svg = performance.now() - t4Svg0;
+      const v4Bytes = svg.innerHTML.length;
+
+      svg.replaceChildren();
+      const t5Svg0 = performance.now();
+      const frag5 = document.createDocumentFragment();
+      for (let i = 0; i < 300; i++) {
+        frag5.appendChild(rs5.rectangle((i * 37) % 680, (i * 23) % 310, 90, 60, {
+          seed: i + 1, roughness: 1, fill: '#3b82f6', fillStyle: 'hachure', fillOptions: { gap: 6 }, precision: 2,
+        }));
+      }
+      svg.appendChild(frag5);
+      const t5Svg = performance.now() - t5Svg0;
+      const v5Bytes = svg.innerHTML.length;
+      report.push(addRow(
+        'SVG DOM Build (300 hachured rects, precision=2)',
+        t4Svg,
+        t5Svg,
+        `SVG size: ${(v4Bytes / 1024).toFixed(1)}KB → ${(v5Bytes / 1024).toFixed(1)}KB`,
+      ));
+
+      statusEl.textContent = 'Done.';
+      runBtn.disabled = false;
+      window.__ROUGH_BENCH_RESULTS__ = report;
+      return report;
+    }
+
+    runBtn.addEventListener('click', runBenchmarks);
+    window.runBenchmarks = runBenchmarks;
+  </script>
+</body>
+</html>

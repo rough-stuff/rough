@@ -1,22 +1,24 @@
 {
   "compilerOptions": {
-    "target": "es2017",
-    "module": "es2015",
-    "moduleResolution": "node",
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
     "lib": [
-      "es2017",
-      "dom"
+      "ES2020",
+      "DOM"
     ],
     "declaration": true,
     "outDir": "./bin",
-    "baseUrl": ".",
+    "rootDir": "./src",
     "strict": true,
-    "strictNullChecks": true,
+    "noUncheckedIndexedAccess": true,
     "noImplicitAny": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "skipLibCheck": true
   },
   "include": [
     "src/**/*.ts"

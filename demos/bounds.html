@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rough.js v5 — Exact Bounding Box Inspector</title>
+  <style>
+    body { margin: 0; padding: 20px; font-family: system-ui, sans-serif; background: #f6f7f9; color: #1e293b; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 16px; }
+    h1 { font-size: 18px; margin: 0; }
+    nav a { color: #2563eb; text-decoration: none; font-size: 13px; margin-right: 10px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: #fff; padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
+    canvas { display: block; background: #fffdf8; border: 1px solid #e2e8f0; border-radius: 8px; max-width: 100%; }
+    code { font-family: ui-monospace, monospace; font-size: 12px; color: #2563eb; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Exact Analytical getBounds() Inspector</h1>
+    <nav>
+      <a href="./index.html">Workbench</a>
+      <a href="./styles.html">Styles</a>
+      <a href="./fillers.html">Fillers</a>
+      <a href="./bounds.html">Bounds</a>
+    </nav>
+  </header>
+  <div class="controls">
+    <label>Style <select id="style"></select></label>
+    <label>Roughness <input id="roughness" type="range" min="0" max="3" step="0.1" value="1.5" /> <code id="rVal">1.5</code></label>
+    <label>StrokeWidth <input id="strokeWidth" type="range" min="1" max="16" step="1" value="6" /> <code id="wVal">6</code></label>
+    <label><input id="incWidth" type="checkbox" checked /> includeStrokeWidth</label>
+    <label><input id="incFill" type="checkbox" checked /> includeFill</label>
+    <label><input id="incStroke" type="checkbox" checked /> includeStroke</label>
+    <span id="hoverInfo">Hover shapes to test hitTest()</span>
+  </div>
+  <canvas id="canvas" width="960" height="540"></canvas>
+
+  <script type="module">
+    import rough, { getBounds, hitTest, listStyles } from '../bundled/rough.esm.js';
+
+    const styleSelect = document.getElementById('style');
+    for (const s of listStyles()) {
+      styleSelect.add(new Option(s, s, s === 'sketch', s === 'sketch'));
+    }
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const rc = rough.canvas(canvas);
+    const hoverInfo = document.getElementById('hoverInfo');
+
+    let items = [];
+
+    function render(hoverPt = null) {
+      const roughness = parseFloat(document.getElementById('roughness').value);
+      const strokeWidth = parseFloat(document.getElementById('strokeWidth').value);
+      document.getElementById('rVal').textContent = roughness.toFixed(1);
+      document.getElementById('wVal').textContent = String(strokeWidth);
+
+      const opts = {
+        style: styleSelect.value,
+        roughness,
+        strokeWidth,
+        seed: 77,
+        stroke: '#0f172a',
+        fill: '#fb923c',
+        fillStyle: 'solid',
+      };
+      const bOpts = {
+        includeStrokeWidth: document.getElementById('incWidth').checked,
+        includeFill: document.getElementById('incFill').checked,
+        includeStroke: document.getElementById('incStroke').checked,
+      };
+
+      const g = rc.generator;
+      items = [
+        { label: 'Rectangle', d: g.rectangle(50, 50, 170, 110, opts) },
+        { label: 'Ellipse', d: g.ellipse(370, 105, 190, 110, opts) },
+        { label: 'Arc Pie', d: g.arc(620, 115, 160, 140, 0.3, 4.1, true, opts) },
+        { label: 'Long Line', d: g.line(740, 50, 910, 210, { ...opts, fill: 'none' }) },
+        { label: 'Cubic S-Curve', d: g.path('M 50 350 C 120 200, 220 500, 320 330 S 480 230, 530 400', { ...opts, fill: 'none' }) },
+        { label: 'Polygon', d: g.polygon([[640, 280], [770, 250], [870, 340], [810, 460], [670, 440], [720, 360]], opts) },
+      ];
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      let hitLabel = 'None';
+      for (const item of items) {
+        const hit = hoverPt ? hitTest(item.d, hoverPt[0], hoverPt[1], 2) : false;
+        if (hit) hitLabel = item.label;
+        rc.draw(item.d);
+        const b = getBounds(item.d, bOpts);
+        ctx.save();
+        ctx.strokeStyle = hit ? '#16a34a' : '#dc2626';
+        ctx.lineWidth = hit ? 2 : 1;
+        ctx.setLineDash(hit ? [] : [5, 3]);
+        ctx.strokeRect(b.minX, b.minY, b.width, b.height);
+        ctx.fillStyle = hit ? '#16a34a' : '#dc2626';
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.fillText(`${item.label} [${Math.round(b.width)}×${Math.round(b.height)}]`, b.minX, b.minY - 5);
+        ctx.restore();
+      }
+      hoverInfo.textContent = hoverPt ? `hitTest(${Math.round(hoverPt[0])}, ${Math.round(hoverPt[1])}): ${hitLabel}` : 'Hover shapes to test hitTest()';
+    }
+
+    for (const id of ['style', 'roughness', 'strokeWidth', 'incWidth', 'incFill', 'incStroke']) {
+      document.getElementById(id).addEventListener('input', () => render());
+      document.getElementById(id).addEventListener('change', () => render());
+    }
+    canvas.addEventListener('mousemove', (e) => {
+      const r = canvas.getBoundingClientRect();
+      const x = (e.clientX - r.left) * (canvas.width / r.width);
+      const y = (e.clientY - r.top) * (canvas.height / r.height);
+      render([x, y]);
+    });
+    render();
+  </script>
+</body>
+</html>

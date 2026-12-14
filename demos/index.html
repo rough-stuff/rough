@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rough.js v5 — Interactive Workbench</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f6f7f9;
+      color: #1f242d;
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      background: #fff;
+      border-right: 1px solid #e2e6ec;
+      padding: 16px 18px;
+      overflow-y: auto;
+    }
+    h1 { font-size: 17px; margin: 0 0 6px; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; font-size: 12px; }
+    nav a { color: #2563eb; text-decoration: none; }
+    nav a:hover { text-decoration: underline; }
+    .group { margin-bottom: 12px; }
+    label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: #3f4756;
+      margin-bottom: 4px;
+    }
+    label span.val { font-family: ui-monospace, monospace; font-weight: 500; color: #2563eb; }
+    input[type="range"], select { width: 100%; }
+    select, input[type="number"], input[type="color"] {
+      padding: 4px 6px;
+      border: 1px solid #cfd6e0;
+      border-radius: 5px;
+      background: #fff;
+      font-size: 13px;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .checks { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+    .checks label { justify-content: flex-start; gap: 6px; font-weight: 500; margin: 0; }
+    main {
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+    }
+    .metrics {
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      background: #fff;
+      border: 1px solid #e2e6ec;
+      border-radius: 6px;
+      padding: 6px 10px;
+    }
+    .panels {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 16px;
+    }
+    .panel {
+      background: #fff;
+      border: 1px solid #e2e6ec;
+      border-radius: 10px;
+      padding: 12px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    .panel h2 { font-size: 13px; margin: 0 0 8px; color: #526071; text-transform: uppercase; letter-spacing: 0.04em; }
+    canvas, svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #fffdf8;
+      border: 1px solid #ece7db;
+      border-radius: 6px;
+    }
+    button {
+      padding: 6px 10px;
+      border: 1px solid #cfd6e0;
+      border-radius: 6px;
+      background: #fff;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    button:hover { background: #f0f4f8; }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>Rough.js v5 Workbench</h1>
+    <nav>
+      <a href="./index.html">Workbench</a>
+      <a href="./styles.html">Styles</a>
+      <a href="./fillers.html">Fillers</a>
+      <a href="./bounds.html">Bounds</a>
+      <a href="../benchmarks/browser.html">Benchmarks</a>
+    </nav>
+
+    <div class="group">
+      <label>Outline Style</label>
+      <select id="style"></select>
+    </div>
+
+    <div class="group">
+      <label>Fill Render Style</label>
+      <select id="fillRenderStyle"></select>
+    </div>
+
+    <div class="group">
+      <label>Fill Pattern</label>
+      <select id="fillStyle"></select>
+    </div>
+
+    <div class="group row">
+      <div>
+        <label>Fill Rule</label>
+        <select id="fillRule">
+          <option value="nonzero" selected>nonzero</option>
+          <option value="evenodd">evenodd</option>
+        </select>
+      </div>
+      <div>
+        <label>Seed</label>
+        <div style="display:flex;gap:4px;">
+          <input id="seed" type="number" value="42" style="width:100%" />
+          <button id="randSeed" type="button" title="Randomize seed">🎲</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <label>Roughness <span class="val" id="roughnessVal">1.0</span></label>
+      <input id="roughness" type="range" min="0" max="3" step="0.1" value="1" />
+    </div>
+
+    <div class="group">
+      <label>Stroke Width <span class="val" id="strokeWidthVal">2</span></label>
+      <input id="strokeWidth" type="range" min="0.5" max="10" step="0.5" value="2" />
+    </div>
+
+    <div class="group">
+      <label>Fill Weight <span class="val" id="fillWeightVal">1</span></label>
+      <input id="fillWeight" type="range" min="0.5" max="8" step="0.5" value="1" />
+    </div>
+
+    <div class="group">
+      <label>Fill Gap <span class="val" id="gapVal">8</span></label>
+      <input id="gap" type="range" min="2" max="24" step="0.5" value="8" />
+    </div>
+
+    <div class="group">
+      <label>Fill Angle <span class="val" id="angleVal">-41°</span></label>
+      <input id="angle" type="range" min="-90" max="90" step="1" value="-41" />
+    </div>
+
+    <div class="group row">
+      <div>
+        <label>Stroke</label>
+        <input id="strokeColor" type="color" value="#1e293b" />
+      </div>
+      <div>
+        <label>Fill</label>
+        <input id="fillColor" type="color" value="#f97316" />
+      </div>
+    </div>
+
+    <div class="group checks">
+      <label><input id="closeShape" type="checkbox" /> closeShape (clean ellipse closure)</label>
+      <label><input id="preserveVertices" type="checkbox" /> preserveVertices</label>
+      <label><input id="singleStroke" type="checkbox" /> single stroke pass (sketch)</label>
+      <label><input id="showBounds" type="checkbox" /> Overlay exact getBounds()</label>
+      <label><input id="enableFill" type="checkbox" checked /> Enable Fill</label>
+    </div>
+  </aside>
+
+  <main>
+    <div class="toolbar">
+      <strong>Canvas 2D vs. SVG Side-by-Side Parity</strong>
+      <div class="metrics" id="metrics">Ready</div>
+    </div>
+    <div class="panels">
+      <div class="panel">
+        <h2>Canvas 2D (RoughCanvas)</h2>
+        <canvas id="canvas" width="600" height="520"></canvas>
+      </div>
+      <div class="panel">
+        <h2>SVG (RoughSVG)</h2>
+        <svg id="svg" viewBox="0 0 600 520" width="600" height="520"></svg>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import rough, { getBounds, listFillers, listStyles } from '../bundled/rough.esm.js';
+
+    const styleSelect = document.getElementById('style');
+    const fillRenderSelect = document.getElementById('fillRenderStyle');
+    const fillStyleSelect = document.getElementById('fillStyle');
+
+    const styles = listStyles();
+    for (const s of styles) {
+      styleSelect.add(new Option(s, s, s === 'sketch', s === 'sketch'));
+    }
+    fillRenderSelect.add(new Option('(same as outline)', '', true, true));
+    for (const s of styles) {
+      fillRenderSelect.add(new Option(s, s));
+    }
+    for (const f of listFillers()) {
+      fillStyleSelect.add(new Option(f, f, f === 'hachure', f === 'hachure'));
+    }
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const svg = document.getElementById('svg');
+    const metricsEl = document.getElementById('metrics');
+
+    const rc = rough.canvas(canvas);
+    const rs = rough.svg(svg);
+
+    const ids = [
+      'style', 'fillRenderStyle', 'fillStyle', 'fillRule', 'seed',
+      'roughness', 'strokeWidth', 'fillWeight', 'gap', 'angle',
+      'strokeColor', 'fillColor', 'closeShape', 'preserveVertices',
+      'singleStroke', 'showBounds', 'enableFill',
+    ];
+
+    function getOpts() {
+      const roughness = parseFloat(document.getElementById('roughness').value);
+      const strokeWidth = parseFloat(document.getElementById('strokeWidth').value);
+      const fillWeight = parseFloat(document.getElementById('fillWeight').value);
+      const gap = parseFloat(document.getElementById('gap').value);
+      const angle = parseFloat(document.getElementById('angle').value);
+      document.getElementById('roughnessVal').textContent = roughness.toFixed(1);
+      document.getElementById('strokeWidthVal').textContent = String(strokeWidth);
+      document.getElementById('fillWeightVal').textContent = String(fillWeight);
+      document.getElementById('gapVal').textContent = String(gap);
+      document.getElementById('angleVal').textContent = `${angle}°`;
+
+      const fillRenderVal = fillRenderSelect.value;
+      const enableFill = document.getElementById('enableFill').checked;
+      return {
+        style: styleSelect.value,
+        ...(fillRenderVal ? { fillRenderStyle: fillRenderVal } : {}),
+        fillStyle: fillStyleSelect.value,
+        fillRule: document.getElementById('fillRule').value,
+        seed: parseInt(document.getElementById('seed').value, 10) || 0,
+        roughness,
+        strokeWidth,
+        fillWeight,
+        stroke: document.getElementById('strokeColor').value,
+        fill: enableFill ? document.getElementById('fillColor').value : 'none',
+        closeShape: document.getElementById('closeShape').checked,
+        preserveVertices: document.getElementById('preserveVertices').checked,
+        fillOptions: { gap, angle },
+        styleOptions: {
+          strokes: document.getElementById('singleStroke').checked ? 1 : 2,
+        },
+      };
+    }
+
+    function buildScene(gen, base) {
+      const star = [];
+      for (let i = 0; i < 5; i++) {
+        const a = ((i * 2) % 5) * ((Math.PI * 2) / 5) - Math.PI / 2;
+        star.push([115 + 65 * Math.cos(a), 360 + 65 * Math.sin(a)]);
+      }
+      return [
+        gen.rectangle(30, 30, 150, 100, base),
+        gen.roundRect(215, 30, 150, 100, [20, 8, 20, 8], base),
+        gen.circle(485, 85, 110, base),
+        gen.ellipse(115, 210, 160, 85, base),
+        gen.arc(300, 215, 140, 110, -0.4, 3.6, true, base),
+        gen.line(415, 175, 565, 255, base),
+        gen.polygon(star, base),
+        // Concentric donut path to test nonzero vs evenodd
+        gen.path(
+          'M 225 295 H 375 V 435 H 225 Z M 260 330 H 340 V 400 H 260 Z',
+          base,
+        ),
+        gen.curve(
+          [[415, 395], [445, 305], [495, 425], [535, 315], [570, 380]],
+          { ...base, fill: 'none' },
+        ),
+        gen.path(
+          'M 40 470 C 120 435, 220 505, 310 470 S 480 445, 565 475',
+          { ...base, fill: 'none' },
+        ),
+      ];
+    }
+
+    function render() {
+      const opts = getOpts();
+      const showBounds = document.getElementById('showBounds').checked;
+
+      const t0 = performance.now();
+      const drawables = buildScene(rc.generator, opts);
+      const tGen = performance.now() - t0;
+
+      // Canvas
+      const tc0 = performance.now();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const d of drawables) {
+        rc.draw(d);
+        if (showBounds) {
+          const b = getBounds(d);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(220, 38, 38, 0.7)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 3]);
+          ctx.strokeRect(b.minX, b.minY, b.width, b.height);
+          ctx.restore();
+        }
+      }
+      const tCanvas = performance.now() - tc0;
+
+      // SVG
+      const ts0 = performance.now();
+      svg.replaceChildren();
+      for (const d of drawables) {
+        svg.appendChild(rs.draw(d));
+        if (showBounds) {
+          const b = getBounds(d);
+          const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          rect.setAttribute('x', String(b.minX));
+          rect.setAttribute('y', String(b.minY));
+          rect.setAttribute('width', String(b.width));
+          rect.setAttribute('height', String(b.height));
+          rect.setAttribute('fill', 'none');
+          rect.setAttribute('stroke', 'rgba(220, 38, 38, 0.7)');
+          rect.setAttribute('stroke-dasharray', '4 3');
+          svg.appendChild(rect);
+        }
+      }
+      const tSvg = performance.now() - ts0;
+
+      metricsEl.textContent = `Gen: ${tGen.toFixed(2)}ms | Canvas: ${tCanvas.toFixed(2)}ms | SVG: ${tSvg.toFixed(2)}ms`;
+    }
+
+    for (const id of ids) {
+      document.getElementById(id).addEventListener('input', render);
+      document.getElementById(id).addEventListener('change', render);
+    }
+    document.getElementById('randSeed').addEventListener('click', () => {
+      document.getElementById('seed').value = String(rough.newSeed() % 100000);
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

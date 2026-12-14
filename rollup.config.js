@@ -1,45 +1,50 @@
-import { nodeResolve } from '@rollup/plugin-node-resolve';
-import { terser } from "rollup-plugin-terser";
-import typescript from '@rollup/plugin-typescript';
+import terser from '@rollup/plugin-terser';
 
-const input = 'bin/rough.js';
+const terserPlugin = () => terser({
+  format: {
+    comments: false,
+  },
+});
 
 export default [
   {
-    input,
+    input: 'bin/index.js',
+    output: [
+      {
+        file: 'bundled/rough.esm.js',
+        format: 'esm',
+      },
+      {
+        file: 'bundled/rough.cjs',
+        format: 'cjs',
+        exports: 'named',
+      },
+    ],
+    plugins: [terserPlugin()],
+  },
+  {
+    input: 'bin/browser.js',
     output: {
       file: 'bundled/rough.js',
       format: 'iife',
-      name: 'rough'
+      name: 'rough',
+      exports: 'default',
     },
-    plugins: [nodeResolve(), terser({
-      output: {
-        comments: false
-      }
-    })]
+    plugins: [terserPlugin()],
   },
   {
-    input,
-    output: {
-      file: 'bundled/rough.esm.js',
-      format: 'esm'
-    },
-    plugins: [nodeResolve(), terser({
-      output: {
-        comments: false
-      }
-    })]
+    input: 'bin/core.js',
+    output: [
+      {
+        file: 'bundled/core.esm.js',
+        format: 'esm',
+      },
+      {
+        file: 'bundled/core.cjs',
+        format: 'cjs',
+        exports: 'named',
+      },
+    ],
+    plugins: [terserPlugin()],
   },
-  {
-    input: 'src/rough.ts',
-    output: {
-      file: 'bundled/rough.cjs.js',
-      format: 'cjs'
-    },
-    plugins: [nodeResolve(), typescript({ target: "es5", importHelpers: true }), terser({
-      output: {
-        comments: false
-      }
-    })]
-  }
 ];

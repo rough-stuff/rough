@@ -1,32 +1,26 @@
-import { PatternFiller, RenderHelper } from './filler-interface';
-import { ResolvedOptions, OpSet, Op } from '../core';
-import { Point, Line } from '../geometry';
-import { polygonHachureLines } from './scan-line-hachure';
+import { FillContext, Filler, FillPrimitive, FillRegion } from '../core/types.js';
 
-export class HachureFiller implements PatternFiller {
-  private helper: RenderHelper;
+/**
+ * Parallel hachure line filler powered by the zero-dependency analytical scanline engine.
+ */
+export const hachureFiller: Filler = {
+  name: 'hachure',
 
-  constructor(helper: RenderHelper) {
-    this.helper = helper;
-  }
-
-  fillPolygons(polygonList: Point[][], o: ResolvedOptions): OpSet {
-    return this._fillPolygons(polygonList, o);
-  }
-
-  protected _fillPolygons(polygonList: Point[][], o: ResolvedOptions): OpSet {
-    const lines = polygonHachureLines(polygonList, o);
-    const ops = this.renderLines(lines, o);
-    return { type: 'fillSketch', ops };
-  }
-
-  protected renderLines(lines: Line[], o: ResolvedOptions): Op[] {
-    const ops: Op[] = [];
-    for (const line of lines) {
-      ops.push(...this.helper.doubleLineOps(line[0][0], line[0][1], line[1][0], line[1][1], o));
+  generate(region: FillRegion, ctx: FillContext): FillPrimitive[] {
+    const { gap, angle } = ctx.fillOptions;
+    const segs = region.scanlineSegments(gap, angle);
+    const count = segs.length >> 2;
+    const primitives: FillPrimitive[] = new Array(count);
+    for (let i = 0; i < count; i++) {
+      const base = i * 4;
+      primitives[i] = {
+        kind: 'line',
+        x1: segs[base]!,
+        y1: segs[base + 1]!,
+        x2: segs[base + 2]!,
+        y2: segs[base + 3]!,
+      };
     }
-    return ops;
-  }
-
-
-}
+    return primitives;
+  },
+};

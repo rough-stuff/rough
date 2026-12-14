@@ -1,33 +1,75 @@
-import { HachureFiller } from './hachure-filler';
-import { polygonHachureLines } from './scan-line-hachure';
-import { ResolvedOptions, OpSet } from '../core';
-import { Point, Line, lineLength } from '../geometry';
+import { FillContext, Filler, FillPrimitive, FillRegion } from '../core/types.js';
+import { rotateContours } from './scanline.js';
+import { buildMonotoneChains } from './monotone-chains.js';
 
-export class ZigZagFiller extends HachureFiller {
-  fillPolygons(polygonList: Point[][], o: ResolvedOptions): OpSet {
-    let gap = o.hachureGap;
-    if (gap < 0) {
-      gap = o.strokeWidth * 4;
+/**
+ * True continuous diagonal back-and-forth zigzag shading filler.
+ * Sweeps at half-gap intervals and tracks monotone chains so strokes stay strictly
+ * inside concave polygons and around interior holes.
+ */
+export const zigzagFiller: Filler = {
+  name: 'zigzag',
+
+  generate(region: FillRegion, ctx: FillContext): FillPrimitive[] {
+    const { gap, angle } = ctx.fillOptions;
+    const stepY = Math.max(gap * 0.5, 1e-4);
+    const { rows, angleRad } = region.scanlineRows(stepY, angle);
+    if (rows.length === 0) {
+      return [];
     }
-    gap = Math.max(gap, 0.1);
-    const o2 = Object.assign({}, o, { hachureGap: gap });
-    const lines = polygonHachureLines(polygonList, o2);
-    const zigZagAngle = (Math.PI / 180) * o.hachureAngle;
-    const zigzagLines: Line[] = [];
-    const dgx = gap * 0.5 * Math.cos(zigZagAngle);
-    const dgy = gap * 0.5 * Math.sin(zigZagAngle);
-    for (const [p1, p2] of lines) {
-      if (lineLength([p1, p2])) {
-        zigzagLines.push([
-          [p1[0] - dgx, p1[1] + dgy],
-          [...p2],
-        ], [
-          [p1[0] + dgx, p1[1] - dgy],
-          [...p2],
-        ]);
+
+    const rotatedContours = rotateContours(region.getContours(), angleRad);
+    const rotatedExclude = region.excludeContours
+      ? rotateContours(region.excludeContours, angleRad)
+      : undefined;
+
+    const chains = buildMonotoneChains(
+      rows,
+      'zigzag',
+      rotatedContours,
+      region.fillRule,
+      rotatedExclude,
+    );
+
+    const cosT = Math.cos(angleRad);
+    const sinT = Math.sin(angleRad);
+    const primitives: FillPrimitive[] = [];
+
+    for (let c = 0; c < chains.length; c++) {
+      const spans = chains[c]!.spans;
+      const m = spans.length;
+      if (m === 0) {
+        continue;
       }
+      if (m === 1) {
+        const s = spans[0]!;
+        const ySin = s.y * sinT;
+        const yCos = s.y * cosT;
+        primitives.push({
+          kind: 'line',
+          x1: s.x1 * cosT - ySin,
+          y1: s.x1 * sinT + yCos,
+          x2: s.x2 * cosT - ySin,
+          y2: s.x2 * sinT + yCos,
+        });
+        continue;
+      }
+
+      const pts = new Float64Array(m * 2);
+      for (let i = 0; i < m; i++) {
+        const s = spans[i]!;
+        const rx = (i & 1) === 0 ? s.x1 : s.x2;
+        const ry = s.y;
+        pts[i * 2] = rx * cosT - ry * sinT;
+        pts[i * 2 + 1] = rx * sinT + ry * cosT;
+      }
+      primitives.push({
+        kind: 'polyline',
+        points: pts,
+        closed: false,
+      });
     }
-    const ops = this.renderLines(zigzagLines, o);
-    return { type: 'fillSketch', ops };
-  }
-}
+
+    return primitives;
+  },
+};

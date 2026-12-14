@@ -1,14 +1,38 @@
 {
   "name": "roughjs",
-  "version": "4.6.6",
+  "version": "5.0.0",
   "description": "Create graphics using HTML Canvas or SVG with a hand-drawn, sketchy, appearance.",
-  "main": "bundled/rough.cjs.js",
-  "module": "bundled/rough.esm.js",
-  "types": "bin/rough.d.ts",
+  "type": "module",
+  "main": "./bundled/rough.cjs",
+  "module": "./bundled/rough.esm.js",
+  "types": "./bin/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./bin/index.d.ts",
+      "import": "./bundled/rough.esm.js",
+      "require": "./bundled/rough.cjs"
+    },
+    "./core": {
+      "types": "./bin/core.d.ts",
+      "import": "./bundled/core.esm.js",
+      "require": "./bundled/core.cjs"
+    }
+  },
+  "files": [
+    "bin",
+    "bundled",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "build": "rm -rf bin && tsc && rollup -c",
-    "lint": "eslint --ext ts src",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "rm -rf bin bundled && tsc && rollup -c",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "bench": "vitest bench --run",
+    "bench:memory": "node --expose-gc benchmarks/memory.mjs",
+    "demo": "npm run build && vite --open /demos/index.html"
   },
   "repository": {
     "type": "git",
@@ -29,20 +53,14 @@
   },
   "homepage": "https://roughjs.com",
   "devDependencies": {
-    "@rollup/plugin-node-resolve": "^13.0.6",
-    "@rollup/plugin-typescript": "^8.3.0",
-    "@typescript-eslint/eslint-plugin": "^4.33.0",
-    "@typescript-eslint/parser": "^4.33.0",
-    "eslint": "^7.32.0",
-    "rollup": "^2.61.0",
-    "rollup-plugin-terser": "^7.0.2",
-    "tslib": "^2.3.1",
-    "typescript": "^4.5.3"
-  },
-  "dependencies": {
-    "hachure-fill": "^0.5.2",
-    "path-data-parser": "^0.1.0",
-    "points-on-curve": "^0.2.0",
-    "points-on-path": "^0.2.1"
+    "@eslint/js": "^9.15.0",
+    "@rollup/plugin-terser": "^0.4.4",
+    "@rollup/plugin-typescript": "^12.1.0",
+    "eslint": "^9.15.0",
+    "rollup": "^4.28.0",
+    "tslib": "^2.8.1",
+    "typescript": "^5.7.0",
+    "typescript-eslint": "^8.15.0",
+    "vitest": "^3.0.0"
   }
 }

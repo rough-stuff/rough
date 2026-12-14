@@ -1,49 +1,72 @@
-import { PatternFiller, RenderHelper } from './filler-interface';
-import { ResolvedOptions, OpSet, Op } from '../core';
-import { Point, Line, lineLength } from '../geometry';
-import { polygonHachureLines } from './scan-line-hachure';
+import { FillContext, Filler, FillPrimitive, FillRegion } from '../core/types.js';
+import { clamp } from '../core/geometry.js';
 
-export class DotFiller implements PatternFiller {
-  private helper: RenderHelper;
+const HEX_ROW_RATIO = Math.sqrt(3) * 0.5;
 
-  constructor(helper: RenderHelper) {
-    this.helper = helper;
-  }
+/**
+ * Scanline-clipped hexagonal lattice dot filler with deterministic seeded jitter.
+ * Obeys fillRule ('nonzero' / 'evenodd'), fillOptions.angle, and produces a crisp
+ * hexagonal lattice at roughness === 0.
+ */
+export const dotFiller: Filler = {
+  name: 'dots',
 
-  fillPolygons(polygonList: Point[][], o: ResolvedOptions): OpSet {
-    o = Object.assign({}, o, { hachureAngle: 0 });
-    const lines = polygonHachureLines(polygonList, o);
-    return this.dotsOnLines(lines, o);
-  }
-
-  private dotsOnLines(lines: Line[], o: ResolvedOptions): OpSet {
-    const ops: Op[] = [];
-    let gap = o.hachureGap;
-    if (gap < 0) {
-      gap = o.strokeWidth * 4;
+  generate(region: FillRegion, ctx: FillContext): FillPrimitive[] {
+    const { gap, angle, dotRadius } = ctx.fillOptions;
+    const spacing = Math.max(gap, 0.2);
+    const rowStep = spacing * HEX_ROW_RATIO;
+    const { rows, angleRad } = region.scanlineRows(rowStep, angle);
+    if (rows.length === 0) {
+      return [];
     }
-    gap = Math.max(gap, 0.1);
-    let fweight = o.fillWeight;
-    if (fweight < 0) {
-      fweight = o.strokeWidth / 2;
-    }
-    const ro = gap / 4;
-    for (const line of lines) {
-      const length = lineLength(line);
-      const dl = length / gap;
-      const count = Math.ceil(dl) - 1;
-      const offset = length - (count * gap);
-      const x = ((line[0][0] + line[1][0]) / 2) - (gap / 4);
-      const minY = Math.min(line[0][1], line[1][1]);
 
-      for (let i = 0; i < count; i++) {
-        const y = minY + offset + (i * gap);
-        const cx = (x - ro) + Math.random() * 2 * ro;
-        const cy = (y - ro) + Math.random() * 2 * ro;
-        const el = this.helper.ellipse(cx, cy, fweight, fweight, o);
-        ops.push(...el.ops);
+    const cosT = Math.cos(angleRad);
+    const sinT = Math.sin(angleRad);
+    const roughness = ctx.options.roughness;
+    const jitterMax = roughness > 0 ? 0.35 * spacing * clamp(roughness, 0, 1) : 0;
+    const radius = dotRadius !== undefined && dotRadius > 0
+      ? dotRadius
+      : Math.max(0.8, ctx.weight * 0.9);
+    const prng = ctx.prng;
+
+    const primitives: FillPrimitive[] = [];
+
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r]!;
+      const spans = row.spans;
+      if (spans.length === 0) {
+        continue;
+      }
+      const phase = (r & 1) === 1 ? spacing * 0.5 : 0;
+      const yBase = row.y;
+
+      for (let s = 0; s < spans.length; s++) {
+        const span = spans[s]!;
+        const xMin = span.x1;
+        const xMax = span.x2;
+        const kStart = Math.ceil((xMin - phase) / spacing);
+        let x = kStart * spacing + phase;
+
+        while (x <= xMax) {
+          let rx = x;
+          let ry = yBase;
+          if (jitterMax > 0) {
+            rx = clamp(x + prng.signed(jitterMax), xMin, xMax);
+            ry = yBase + prng.signed(jitterMax);
+          }
+          primitives.push({
+            kind: 'ellipse',
+            cx: rx * cosT - ry * sinT,
+            cy: rx * sinT + ry * cosT,
+            rx: radius,
+            ry: radius,
+            filled: true,
+          });
+          x += spacing;
+        }
       }
     }
-    return { type: 'fillSketch', ops };
-  }
-}
+
+    return primitives;
+  },
+};

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rough.js v5 — 4 Rendering Styles Showcase</title>
+  <style>
+    body { margin: 0; padding: 20px; font-family: system-ui, sans-serif; background: #f6f7f9; color: #1e293b; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 14px; }
+    h1 { font-size: 18px; margin: 0; }
+    nav a { color: #2563eb; text-decoration: none; font-size: 13px; margin-right: 10px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: #fff; padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
+    h2 { font-size: 15px; margin: 18px 0 8px; }
+    canvas { display: block; background: #fffdf8; border: 1px solid #e2e8f0; border-radius: 8px; max-width: 100%; }
+    code { font-family: ui-monospace, monospace; color: #2563eb; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Rough.js v5 — 4 Built-in Rendering Styles (normal · sketch · marker · wobbly)</h1>
+    <nav>
+      <a href="./index.html">Workbench</a>
+      <a href="./styles.html">Styles</a>
+      <a href="./fillers.html">Fillers</a>
+      <a href="./bounds.html">Bounds</a>
+    </nav>
+  </header>
+
+  <div class="controls">
+    <label>Fill Pattern
+      <select id="fillStyle">
+        <option value="hachure" selected>hachure</option>
+        <option value="solid">solid</option>
+        <option value="cross-hatch">cross-hatch</option>
+        <option value="zigzag">zigzag</option>
+        <option value="serpentine">serpentine</option>
+        <option value="dots">dots</option>
+        <option value="dashed">dashed</option>
+      </select>
+    </label>
+    <label>Stroke Width <input id="strokeWidth" type="range" min="1" max="8" step="0.5" value="2.5" /> <code id="wVal">2.5</code></label>
+    <label>Marker Thinning <input id="thinning" type="range" min="0" max="0.75" step="0.05" value="0.35" /> <code id="tVal">0.35</code></label>
+    <label>Wobbly Wavelength <input id="wavelength" type="range" min="14" max="60" step="2" value="32" /> <code id="wlVal">32</code></label>
+    <label>Seed <input id="seed" type="number" value="42" style="width:72px" /></label>
+  </div>
+
+  <h2>1. Style × Roughness Matrix (0 · 0.5 · 1.0 · 2.0 · 3.0)</h2>
+  <canvas id="matrix" width="1120" height="660"></canvas>
+
+  <h2>2. Mixed Outline × Fill Render Styles (e.g. Marker Outline + Sketch Hachure Fill)</h2>
+  <canvas id="mixed" width="1120" height="220"></canvas>
+
+  <script type="module">
+    import rough from '../bundled/rough.esm.js';
+
+    const matrixCanvas = document.getElementById('matrix');
+    const mCtx = matrixCanvas.getContext('2d');
+    const rcM = rough.canvas(matrixCanvas);
+
+    const mixedCanvas = document.getElementById('mixed');
+    const xCtx = mixedCanvas.getContext('2d');
+    const rcX = rough.canvas(mixedCanvas);
+
+    const STYLES = ['normal', 'sketch', 'marker', 'wobbly'];
+    const ROUGHNESS_LEVELS = [0, 0.5, 1.0, 2.0, 3.0];
+
+    function render() {
+      const fillStyle = document.getElementById('fillStyle').value;
+      const strokeWidth = parseFloat(document.getElementById('strokeWidth').value);
+      const thinning = parseFloat(document.getElementById('thinning').value);
+      const wavelength = parseFloat(document.getElementById('wavelength').value);
+      const seed = parseInt(document.getElementById('seed').value, 10) || 0;
+
+      document.getElementById('wVal').textContent = String(strokeWidth);
+      document.getElementById('tVal').textContent = thinning.toFixed(2);
+      document.getElementById('wlVal').textContent = String(wavelength);
+
+      // 1. Style x Roughness Matrix
+      mCtx.clearRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+      const leftPad = 100;
+      const topPad = 36;
+      const colW = (matrixCanvas.width - leftPad - 16) / ROUGHNESS_LEVELS.length;
+      const rowH = (matrixCanvas.height - topPad - 12) / STYLES.length;
+
+      mCtx.font = '600 13px system-ui, sans-serif';
+      mCtx.fillStyle = '#475569';
+      for (let c = 0; c < ROUGHNESS_LEVELS.length; c++) {
+        mCtx.fillText(`roughness: ${ROUGHNESS_LEVELS[c]}`, leftPad + c * colW + 46, 22);
+      }
+
+      for (let r = 0; r < STYLES.length; r++) {
+        const style = STYLES[r];
+        const y0 = topPad + r * rowH;
+        mCtx.fillStyle = '#0f172a';
+        mCtx.font = '700 14px system-ui, sans-serif';
+        mCtx.fillText(style, 16, y0 + rowH * 0.52);
+
+        for (let c = 0; c < ROUGHNESS_LEVELS.length; c++) {
+          const x0 = leftPad + c * colW;
+          const opts = {
+            style,
+            roughness: ROUGHNESS_LEVELS[c],
+            strokeWidth,
+            fillWeight: Math.max(1, strokeWidth * 0.5),
+            seed,
+            stroke: '#0f172a',
+            fill: '#f97316',
+            fillStyle,
+            fillOptions: { gap: 8 },
+            styleOptions: { thinning, wavelength },
+          };
+
+          rcM.rectangle(x0 + 14, y0 + 16, 78, 56, opts);
+          rcM.circle(x0 + 142, y0 + 44, 58, opts);
+          rcM.line(x0 + 16, y0 + 96, x0 + 174, y0 + 108, { ...opts, fill: 'none' });
+          rcM.arc(x0 + 140, y0 + 116, 56, 46, -0.3, 2.7, true, opts);
+          rcM.curve([[x0 + 16, y0 + 132], [x0 + 50, y0 + 108], [x0 + 82, y0 + 138], [x0 + 104, y0 + 116]], { ...opts, fill: 'none' });
+        }
+      }
+
+      // 2. Mixed Outline x Fill Render Styles
+      xCtx.clearRect(0, 0, mixedCanvas.width, mixedCanvas.height);
+      const combos = [
+        { label: 'marker outline + sketch hachure', style: 'marker', fillRenderStyle: 'sketch', fillStyle: 'hachure', fill: '#3b82f6' },
+        { label: 'wobbly outline + marker solid', style: 'wobbly', fillRenderStyle: 'marker', fillStyle: 'solid', fill: '#facc15' },
+        { label: 'normal outline + sketch zigzag', style: 'normal', fillRenderStyle: 'sketch', fillStyle: 'zigzag', fill: '#10b981' },
+        { label: 'marker outline + wobbly serpentine', style: 'marker', fillRenderStyle: 'wobbly', fillStyle: 'serpentine', fill: '#ec4899' },
+        { label: 'sketch outline + marker dots', style: 'sketch', fillRenderStyle: 'marker', fillStyle: 'dots', fill: '#8b5cf6' },
+      ];
+      const cardW = mixedCanvas.width / combos.length;
+      for (let i = 0; i < combos.length; i++) {
+        const cb = combos[i];
+        const x0 = i * cardW;
+        xCtx.fillStyle = '#334155';
+        xCtx.font = '600 12px system-ui, sans-serif';
+        xCtx.fillText(cb.label, x0 + 14, 24);
+        const opts = {
+          style: cb.style,
+          fillRenderStyle: cb.fillRenderStyle,
+          fillStyle: cb.fillStyle,
+          fill: cb.fill,
+          stroke: '#0f172a',
+          strokeWidth: 3,
+          fillWeight: 1.5,
+          roughness: 1.1,
+          seed,
+          fillOptions: { gap: 8 },
+          styleOptions: { thinning, wavelength },
+        };
+        rcX.roundRect(x0 + 20, 42, 100, 140, 16, opts);
+        rcX.circle(x0 + 162, 112, 74, opts);
+      }
+    }
+
+    for (const id of ['fillStyle', 'strokeWidth', 'thinning', 'wavelength', 'seed']) {
+      document.getElementById(id).addEventListener('input', render);
+      document.getElementById(id).addEventListener('change', render);
+    }
+    render();
+  </script>
+</body>
+</html>

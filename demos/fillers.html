@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rough.js v5 — All 7 Fillers Showcase</title>
+  <style>
+    body { margin: 0; padding: 20px; font-family: system-ui, sans-serif; background: #f6f7f9; color: #1e293b; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 14px; }
+    h1 { font-size: 18px; margin: 0; }
+    nav a { color: #2563eb; text-decoration: none; font-size: 13px; margin-right: 10px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; background: #fff; padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; }
+    .card h2 { font-size: 14px; margin: 0 0 8px; display: flex; justify-content: space-between; }
+    .card h2 span { font-weight: 400; font-size: 12px; color: #64748b; }
+    canvas { width: 100%; height: auto; background: #fffdf8; border: 1px solid #ece7db; border-radius: 6px; display: block; }
+    code { font-family: ui-monospace, monospace; color: #2563eb; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Rough.js v5 — All 7 Fillers (incl. Zigzag vs. Serpentine &amp; Nonzero vs. Evenodd)</h1>
+    <nav>
+      <a href="./index.html">Workbench</a>
+      <a href="./styles.html">Styles</a>
+      <a href="./fillers.html">Fillers</a>
+      <a href="./bounds.html">Bounds</a>
+    </nav>
+  </header>
+
+  <div class="controls">
+    <label>Style <select id="style"></select></label>
+    <label>Fill Rule
+      <select id="fillRule">
+        <option value="evenodd" selected>evenodd</option>
+        <option value="nonzero">nonzero</option>
+      </select>
+    </label>
+    <label>Roughness <input id="roughness" type="range" min="0" max="2.5" step="0.1" value="1" /> <code id="rVal">1.0</code></label>
+    <label>Gap <input id="gap" type="range" min="3" max="20" step="0.5" value="8" /> <code id="gVal">8</code></label>
+    <label>Angle <input id="angle" type="range" min="-90" max="90" step="1" value="-41" /> <code id="aVal">-41°</code></label>
+    <label>Weight <input id="weight" type="range" min="0.5" max="4" step="0.5" value="1.5" /> <code id="wVal">1.5</code></label>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <script type="module">
+    import rough, { listStyles } from '../bundled/rough.esm.js';
+
+    const styleSelect = document.getElementById('style');
+    for (const s of listStyles()) {
+      styleSelect.add(new Option(s, s, s === 'sketch', s === 'sketch'));
+    }
+
+    const FILLERS = [
+      { name: 'hachure', note: 'Parallel analytical scanlines' },
+      { name: 'solid', note: 'Curve-preserving solid region' },
+      { name: 'cross-hatch', note: 'Dual-angle orthogonal hatch' },
+      { name: 'zigzag', note: 'Continuous diagonal back-and-forth' },
+      { name: 'serpentine', note: 'Continuous boundary-linked boustrophedon' },
+      { name: 'dots', note: 'Scanline-clipped hex lattice + seeded jitter' },
+      { name: 'dashed', note: 'Phase-aligned unit-vector dashes' },
+    ];
+
+    const grid = document.getElementById('grid');
+    const cards = FILLERS.map((f) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `<h2>${f.name} <span>${f.note}</span></h2><canvas width="380" height="230"></canvas>`;
+      grid.appendChild(card);
+      const canvas = card.querySelector('canvas');
+      return { ...f, canvas, ctx: canvas.getContext('2d'), rc: rough.canvas(canvas) };
+    });
+
+    const STAR = Array.from({ length: 5 }, (_, i) => {
+      const a = ((i * 2) % 5) * ((Math.PI * 2) / 5) - Math.PI / 2;
+      return [315 + 52 * Math.cos(a), 65 + 52 * Math.sin(a)];
+    });
+    const C_SHAPE = 'M 18 125 H 120 V 148 H 45 V 192 H 120 V 215 H 18 Z';
+    const DONUT = 'M 145 125 H 255 V 215 H 145 Z M 175 150 H 225 V 190 H 175 Z';
+
+    function render() {
+      const style = styleSelect.value;
+      const fillRule = document.getElementById('fillRule').value;
+      const roughness = parseFloat(document.getElementById('roughness').value);
+      const gap = parseFloat(document.getElementById('gap').value);
+      const angle = parseFloat(document.getElementById('angle').value);
+      const fillWeight = parseFloat(document.getElementById('weight').value);
+
+      document.getElementById('rVal').textContent = roughness.toFixed(1);
+      document.getElementById('gVal').textContent = String(gap);
+      document.getElementById('aVal').textContent = `${angle}°`;
+      document.getElementById('wVal').textContent = String(fillWeight);
+
+      for (const c of cards) {
+        c.ctx.clearRect(0, 0, c.canvas.width, c.canvas.height);
+        const opts = {
+          style,
+          fillStyle: c.name,
+          fillRule,
+          roughness,
+          fillWeight,
+          strokeWidth: 1.8,
+          seed: 42,
+          stroke: '#1e293b',
+          fill: '#2563eb',
+          fillOptions: { gap, angle },
+        };
+        // Row 1: Convex rect, circle, self-intersecting 5-point star
+        c.rc.rectangle(18, 16, 102, 86, opts);
+        c.rc.circle(195, 60, 88, opts);
+        c.rc.polygon(STAR, opts);
+        // Row 2: Concave C-shape, same-winding donut, concave ellipse arc
+        c.rc.path(C_SHAPE, opts);
+        c.rc.path(DONUT, opts);
+        c.rc.arc(318, 175, 96, 86, 0.3, 4.7, true, opts);
+      }
+    }
+
+    for (const id of ['style', 'fillRule', 'roughness', 'gap', 'angle', 'weight']) {
+      document.getElementById(id).addEventListener('input', render);
+      document.getElementById(id).addEventListener('change', render);
+    }
+    render();
+  </script>
+</body>
+</html>
