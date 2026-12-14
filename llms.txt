@@ -1,0 +1,17 @@
+# Rough.js v5
+
+> Zero-dependency TypeScript/JavaScript library for drawing hand-drawn, sketchy, marker-inked, and wobbly graphics on HTML5 Canvas, SVG, and headless SSR.
+
+## Documentation
+
+- [Complete v5 API Reference & Recipes](./docs/llms-full.md): Full options schema, all 10 primitives, 4 styles, 7 fillers, `shadow3d`, `RoughContext2D`, custom plugins, and v4→v5 migration rules.
+- [Agent Skill (agentskills.io)](./skills/roughjs/SKILL.md): Portable skill for coding agents using Rough.js v5 with anti-hallucination v4→v5 guardrails.
+- [README](./README.md): Quickstart, installation, and subpath exports overview.
+- [Repository Guide](./AGENTS.md): Build, test, benchmark, and architectural invariants for contributors.
+
+## Package Subpaths
+
+- `roughjs`: Full library (`rough.canvas`, `rough.svg`, `rough.generator`, `rough.context2d`, `getBounds`, `hitTest`, `toSVGString`, `serializeDrawable`, `deserializeDrawable`, `registerStyle`, `registerFiller`).
+- `roughjs/core`: Lean core (`normal` + `sketch` + `solid` + registries).
+- `roughjs/context2d`: Drop-in `RoughContext2D` & `RoughPath2D`.
+- `roughjs/migrate`: `migrateV4Options()` & `migrateV4Drawable()`.

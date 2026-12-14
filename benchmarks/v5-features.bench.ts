@@ -71,6 +71,34 @@ describe('v5 New Rendering Styles & Fillers', () => {
       gen.ellipse(100, 100, 160, 100, { style: 'normal', fill: '#f97316', fillStyle: 'solid' });
     }
   });
+
+  bench('shadow3d: 100 convex 3D pie wedges (curved hachure shading)', () => {
+    for (let i = 0; i < 100; i++) {
+      gen.arc(150, 120, 200, 120, 0.2, 2.6, true, {
+        style: 'sketch',
+        fill: '#fef3c7',
+        fillStyle: 'solid',
+        seed: i + 1,
+        shadow3d: { depth: 24, angle: 90, curvedShading: true, fillOptions: { gap: 8 } },
+      });
+    }
+  });
+
+  bench('shadow3d: 50 concave C-shapes + donuts (occlusion)', () => {
+    const cShape = 'M 0 0 H 120 V 30 H 35 V 90 H 120 V 120 H 0 Z';
+    const donut = 'M 0 0 H 140 V 140 H 0 Z M 40 40 H 100 V 100 H 40 Z';
+    for (let i = 0; i < 50; i++) {
+      gen.path(cShape, {
+        seed: i + 1,
+        shadow3d: { depth: 40, angle: 90, fillStyle: 'solid', fill: '#64748b' },
+      });
+      gen.path(donut, {
+        fillRule: 'evenodd',
+        seed: i + 100,
+        shadow3d: { depth: 20, angle: 90, fillStyle: 'hachure', fillOptions: { gap: 6 } },
+      });
+    }
+  });
 });
 
 describe('v5 Core Utilities (getBounds, hitTest, serialize, toSVGString)', () => {

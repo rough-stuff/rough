@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rough.js v5 — Interactive US Map Stress Test</title>
+  <style>
+    body { margin: 0; padding: 20px; font-family: system-ui, sans-serif; background: #f6f7f9; color: #1e293b; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 14px; }
+    h1 { font-size: 18px; margin: 0; }
+    nav a { color: #2563eb; text-decoration: none; font-size: 13px; margin-right: 10px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: #fff; padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 14px; font-size: 13px; }
+    .metrics { font-family: ui-monospace, monospace; font-size: 12.5px; background: #eff6ff; color: #1d4ed8; padding: 6px 10px; border-radius: 6px; margin-left: auto; }
+    canvas { display: block; width: 100%; max-width: 1060px; height: auto; background: #fffdf8; border: 1px solid #e2e8f0; border-radius: 10px; }
+    code { font-family: ui-monospace, monospace; color: #2563eb; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Rough.js v5 — Interactive US Map Stress Test (`us.json`, 100% Offline)</h1>
+    <nav>
+      <a href="./index.html">Workbench</a>
+      <a href="./styles.html">Styles</a>
+      <a href="./fillers.html">Fillers</a>
+      <a href="./shadow3d.html">3D Shadow</a>
+      <a href="./bounds.html">Bounds</a>
+      <a href="./context2d.html">Context2D</a>
+      <a href="./map.html">US Map</a>
+    </nav>
+  </header>
+
+  <div class="controls">
+    <label>Style
+      <select id="style">
+        <option value="sketch" selected>sketch</option>
+        <option value="marker">marker</option>
+        <option value="wobbly">wobbly</option>
+        <option value="normal">normal</option>
+      </select>
+    </label>
+    <label>Fill
+      <select id="fillStyle">
+        <option value="hachure" selected>hachure</option>
+        <option value="solid">solid</option>
+        <option value="cross-hatch">cross-hatch</option>
+        <option value="zigzag">zigzag</option>
+        <option value="serpentine">serpentine</option>
+        <option value="dots">dots</option>
+        <option value="dashed">dashed</option>
+      </select>
+    </label>
+    <label>Roughness <input id="roughness" type="range" min="0" max="2" step="0.1" value="0.7" /> <code id="rVal">0.7</code></label>
+    <label>Gap <input id="gap" type="range" min="3" max="14" step="0.5" value="6" /> <code id="gVal">6</code></label>
+    <label>Simplification <input id="simp" type="range" min="0" max="4" step="0.25" value="0.5" /> <code id="sVal">0.5px</code></label>
+    <label><input id="preserve" type="checkbox" checked /> preserveVertices</label>
+    <span class="metrics" id="metrics">Loading us.json...</span>
+  </div>
+
+  <canvas id="canvas" width="1060" height="580"></canvas>
+
+  <script type="module">
+    import rough from '../bundled/rough.esm.js';
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const rc = rough.canvas(canvas);
+    const metricsEl = document.getElementById('metrics');
+
+    const PALETTE = [
+      '#93c5fd', '#fca5a5', '#86efac', '#fde047', '#c4b5fd',
+      '#fdba74', '#67e8f9', '#f9a8d4', '#a5b4fc', '#bef264',
+    ];
+
+    // Zero-dependency offline TopoJSON state path decoder
+    function decodeStates(topo) {
+      const { scale, translate } = topo.transform;
+      const project = (lon, lat) => [
+        ((lon + 125.5) / 59.5) * 980 + 40,
+        ((50.2 - lat) / 26.2) * 500 + 40,
+      ];
+      const arcs = topo.arcs.map((arc) => {
+        let x = 0, y = 0;
+        return arc.map(([dx, dy]) => {
+          x += dx;
+          y += dy;
+          return project(x * scale[0] + translate[0], y * scale[1] + translate[1]);
+        });
+      });
+
+      const ringToPath = (ring) => {
+        const parts = [];
+        let started = false;
+        for (let i = 0; i < ring.length; i++) {
+          const idx = ring[i];
+          const rev = idx < 0;
+          const pts = arcs[rev ? ~idx : idx];
+          for (let k = 0; k < pts.length; k++) {
+            if (i > 0 && k === 0) continue;
+            const pt = rev ? pts[pts.length - 1 - k] : pts[k];
+            const x = Math.round(pt[0] * 10) / 10;
+            const y = Math.round(pt[1] * 10) / 10;
+            parts.push(started ? `L${x} ${y}` : `M${x} ${y}`);
+            started = true;
+          }
+        }
+        parts.push('Z');
+        return parts.join('');
+      };
+
+      const states = [];
+      for (const g of topo.objects.states.geometries) {
+        if (g.id === 2 || g.id === 15 || g.id > 56) continue; // contiguous US
+        const d = g.type === 'Polygon'
+          ? g.arcs.map(ringToPath).join('')
+          : g.arcs.map((poly) => poly.map(ringToPath).join('')).join('');
+        states.push({ id: g.id, d });
+      }
+      return states;
+    }
+
+    let statePaths = [];
+
+    function render() {
+      if (statePaths.length === 0) return;
+      const style = document.getElementById('style').value;
+      const fillStyle = document.getElementById('fillStyle').value;
+      const roughness = parseFloat(document.getElementById('roughness').value);
+      const gap = parseFloat(document.getElementById('gap').value);
+      const simplification = parseFloat(document.getElementById('simp').value);
+      const preserveVertices = document.getElementById('preserve').checked;
+
+      document.getElementById('rVal').textContent = roughness.toFixed(1);
+      document.getElementById('gVal').textContent = String(gap);
+      document.getElementById('sVal').textContent = `${simplification}px`;
+
+      const t0 = performance.now();
+      const drawables = [];
+      for (let i = 0; i < statePaths.length; i++) {
+        const st = statePaths[i];
+        drawables.push(
+          rc.generator.path(st.d, {
+            style,
+            fillStyle,
+            roughness,
+            strokeWidth: style === 'marker' ? 1.8 : 1.2,
+            fillWeight: 1.2,
+            stroke: '#1e293b',
+            fill: PALETTE[i % PALETTE.length],
+            seed: st.id * 17 + 1,
+            preserveVertices,
+            ...(simplification > 0 ? { simplification } : {}),
+            fillOptions: { gap, angle: ((i * 37) % 140) - 70 },
+          }),
+        );
+      }
+      const tGen = performance.now() - t0;
+
+      const t1 = performance.now();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < drawables.length; i++) {
+        rc.draw(drawables[i]);
+      }
+      const tDraw = performance.now() - t1;
+
+      metricsEl.textContent = `${statePaths.length} states | Gen: ${tGen.toFixed(2)}ms | Draw: ${tDraw.toFixed(2)}ms`;
+    }
+
+    for (const id of ['style', 'fillStyle', 'roughness', 'gap', 'simp', 'preserve']) {
+      document.getElementById(id).addEventListener('input', render);
+      document.getElementById(id).addEventListener('change', render);
+    }
+
+    const res = await fetch('../visual-tests/canvas/us.json');
+    const topo = await res.json();
+    statePaths = decodeStates(topo);
+    render();
+  </script>
+</body>
+</html>

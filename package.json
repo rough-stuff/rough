@@ -16,11 +16,24 @@
       "types": "./bin/core.d.ts",
       "import": "./bundled/core.esm.js",
       "require": "./bundled/core.cjs"
+    },
+    "./context2d": {
+      "types": "./bin/context2d/index.d.ts",
+      "import": "./bundled/context2d.esm.js",
+      "require": "./bundled/context2d.cjs"
+    },
+    "./migrate": {
+      "types": "./bin/migrate/index.d.ts",
+      "import": "./bundled/migrate.esm.js",
+      "require": "./bundled/migrate.cjs"
     }
   },
   "files": [
     "bin",
     "bundled",
+    "docs",
+    "skills",
+    "llms.txt",
     "README.md",
     "LICENSE"
   ],
@@ -30,8 +43,10 @@
     "lint": "eslint src tests",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:visual": "node tests/visual/parity.spec.mjs",
     "bench": "vitest bench --run",
     "bench:memory": "node --expose-gc benchmarks/memory.mjs",
+    "bench:browser": "node benchmarks/run-browser-bench.mjs",
     "demo": "npm run build && vite --open /demos/index.html"
   },
   "repository": {

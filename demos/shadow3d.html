@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rough.js v5 — 3D Shadow &amp; Extrusion Showcase</title>
+  <style>
+    body { margin: 0; padding: 20px; font-family: system-ui, sans-serif; background: #f6f7f9; color: #1e293b; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 14px; }
+    h1 { font-size: 18px; margin: 0; }
+    nav a { color: #2563eb; text-decoration: none; font-size: 13px; margin-right: 10px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: #fff; padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 16px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; }
+    .card h2 { font-size: 14px; margin: 0 0 8px; color: #334155; }
+    canvas { display: block; width: 100%; height: auto; background: #fffdf8; border: 1px solid #ece7db; border-radius: 6px; }
+    code { font-family: ui-monospace, monospace; color: #2563eb; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Rough.js v5 — 3D Shadow / Extrusion (`shadow3d`)</h1>
+    <nav>
+      <a href="./index.html">Workbench</a>
+      <a href="./styles.html">Styles</a>
+      <a href="./fillers.html">Fillers</a>
+      <a href="./shadow3d.html">3D Shadow</a>
+      <a href="./bounds.html">Bounds</a>
+      <a href="./context2d.html">Context2D</a>
+      <a href="./map.html">US Map</a>
+    </nav>
+  </header>
+
+  <div class="controls">
+    <label>Depth <input id="depth" type="range" min="0" max="60" step="1" value="28" /> <code id="dVal">28</code></label>
+    <label>Angle <input id="angle" type="range" min="0" max="180" step="1" value="90" /> <code id="aVal">90°</code></label>
+    <label>Roughness <input id="roughness" type="range" min="0" max="2.5" step="0.1" value="1" /> <code id="rVal">1.0</code></label>
+    <label>Wall Fill
+      <select id="wallFill">
+        <option value="hachure" selected>hachure (extrusion-aligned)</option>
+        <option value="solid">solid</option>
+        <option value="cross-hatch">cross-hatch</option>
+        <option value="zigzag">zigzag</option>
+        <option value="serpentine">serpentine</option>
+        <option value="dots">dots</option>
+        <option value="dashed">dashed</option>
+      </select>
+    </label>
+    <label>Shape Style
+      <select id="style">
+        <option value="sketch" selected>sketch</option>
+        <option value="marker">marker</option>
+        <option value="wobbly">wobbly</option>
+        <option value="normal">normal</option>
+      </select>
+    </label>
+    <label><input id="curvedShading" type="checkbox" checked /> curvedShading</label>
+    <label><input id="showBounds" type="checkbox" /> getBounds()</label>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. Sketch 3D Pie Chart (inspired by pie1.jpg)</h2>
+      <canvas id="pie1" width="520" height="360"></canvas>
+    </div>
+    <div class="card">
+      <h2>2. Bold Marker Exploded 5-Slice 3D Pie (inspired by pie2.jpg)</h2>
+      <canvas id="pie2" width="520" height="360"></canvas>
+    </div>
+    <div class="card" style="grid-column: 1 / -1;">
+      <h2>3. Convex, Concave &amp; Holed 3D Shapes (Box · Cylinder · Star · C-Shape · Donut)</h2>
+      <canvas id="shapes" width="1080" height="300"></canvas>
+    </div>
+  </div>
+
+  <script type="module">
+    import rough, { getBounds } from '../bundled/rough.esm.js';
+
+    const cPie1 = document.getElementById('pie1');
+    const cPie2 = document.getElementById('pie2');
+    const cShapes = document.getElementById('shapes');
+    const rc1 = rough.canvas(cPie1);
+    const rc2 = rough.canvas(cPie2);
+    const rc3 = rough.canvas(cShapes);
+
+    function drawBounds(ctx, d) {
+      const b = getBounds(d);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(220, 38, 38, 0.7)';
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(b.minX, b.minY, b.width, b.height);
+      ctx.restore();
+    }
+
+    function render() {
+      const depth = parseFloat(document.getElementById('depth').value);
+      const angle = parseFloat(document.getElementById('angle').value);
+      const roughness = parseFloat(document.getElementById('roughness').value);
+      const wallFill = document.getElementById('wallFill').value;
+      const style = document.getElementById('style').value;
+      const curvedShading = document.getElementById('curvedShading').checked;
+      const showBounds = document.getElementById('showBounds').checked;
+
+      document.getElementById('dVal').textContent = String(depth);
+      document.getElementById('aVal').textContent = `${angle}°`;
+      document.getElementById('rVal').textContent = roughness.toFixed(1);
+
+      // 1. pie1.jpg-inspired sketch 3D pie with cut-out slice
+      const ctx1 = cPie1.getContext('2d');
+      ctx1.clearRect(0, 0, cPie1.width, cPie1.height);
+      const p1Main = rc1.arc(245, 165, 340, 220, 0.52, Math.PI * 2 - 0.16, true, {
+        style: 'sketch',
+        roughness,
+        strokeWidth: 2,
+        stroke: '#1e293b',
+        fill: '#fffdf8',
+        fillStyle: 'solid',
+        seed: 101,
+        shadow3d: {
+          depth,
+          angle,
+          fill: '#1e293b',
+          fillStyle: wallFill,
+          fillWeight: 1.2,
+          curvedShading,
+          fillOptions: { gap: 7 },
+        },
+      });
+      const p1Slice = rc1.arc(280, 168, 340, 220, -0.16, 0.52, true, {
+        style: 'sketch',
+        roughness,
+        strokeWidth: 2,
+        stroke: '#1e293b',
+        fill: '#fef3c7',
+        fillStyle: 'solid',
+        seed: 102,
+        shadow3d: {
+          depth,
+          angle,
+          fill: '#1e293b',
+          fillStyle: wallFill,
+          fillWeight: 1.2,
+          curvedShading,
+          fillOptions: { gap: 7 },
+        },
+      });
+      if (showBounds) {
+        drawBounds(ctx1, p1Main);
+        drawBounds(ctx1, p1Slice);
+      }
+
+      // 2. pie2.jpg-inspired bold marker 5-slice exploded 3D pie (sorted back-to-front!)
+      const ctx2 = cPie2.getContext('2d');
+      ctx2.clearRect(0, 0, cPie2.width, cPie2.height);
+      const slices = [
+        { start: -Math.PI * 0.72, stop: -Math.PI * 0.34, color: '#fffdf8' }, // back top-left
+        { start: -Math.PI * 0.34, stop: 0.0, color: '#fde68a' },             // back top-right
+        { start: Math.PI * 0.78, stop: Math.PI * 1.28, color: '#e0f2fe' },   // mid-left
+        { start: 0.0, stop: Math.PI * 0.32, color: '#fecdd3' },              // mid-right
+        { start: Math.PI * 0.32, stop: Math.PI * 0.78, color: '#dcfce7' },   // front bottom
+      ];
+      for (let i = 0; i < slices.length; i++) {
+        const s = slices[i];
+        const mid = (s.start + s.stop) * 0.5;
+        const ox = Math.cos(mid) * 14;
+        const oy = Math.sin(mid) * 10;
+        const d = rc2.arc(260 + ox, 165 + oy, 340, 230, s.start, s.stop, true, {
+          style: 'marker',
+          roughness: roughness * 0.85,
+          strokeWidth: 4.5,
+          stroke: '#0f172a',
+          fill: s.color,
+          fillStyle: 'solid',
+          seed: 200 + i,
+          shadow3d: {
+            depth,
+            angle,
+            fill: '#0f172a',
+            fillStyle: wallFill,
+            fillWeight: 1.8,
+            strokeWidth: 4.5,
+            curvedShading,
+            fillOptions: { gap: 11 },
+          },
+        });
+        if (showBounds) drawBounds(ctx2, d);
+      }
+
+      // 3. Convex, Concave & Holed 3D shapes gallery
+      const ctx3 = cShapes.getContext('2d');
+      ctx3.clearRect(0, 0, cShapes.width, cShapes.height);
+      const common = {
+        style,
+        roughness,
+        strokeWidth: style === 'marker' ? 3.5 : 2,
+        stroke: '#0f172a',
+        seed: 42,
+        shadow3d: {
+          depth,
+          angle,
+          fill: '#334155',
+          fillStyle: wallFill,
+          fillWeight: 1.3,
+          curvedShading,
+          fillOptions: { gap: 7 },
+        },
+      };
+
+      const star = Array.from({ length: 10 }, (_, i) => {
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 === 0 ? 75 : 30;
+        return [540 + r * Math.cos(a), 125 + r * Math.sin(a)];
+      });
+
+      const list = [
+        rc3.roundRect(40, 65, 145, 115, 18, { ...common, fill: '#bfdbfe', fillStyle: 'solid' }),
+        rc3.ellipse(325, 120, 175, 110, { ...common, fill: '#fed7aa', fillStyle: 'solid' }),
+        rc3.polygon(star, { ...common, fill: '#fef08a', fillStyle: 'solid' }),
+        rc3.path('M 675 55 H 805 V 90 H 715 V 150 H 805 V 185 H 675 Z', {
+          ...common,
+          fill: 'none', // intentionally unfilled to verify concave occlusion!
+        }),
+        rc3.path('M 865 55 H 1015 V 185 H 865 Z M 905 85 H 975 V 155 H 905 Z', {
+          ...common,
+          fillRule: 'evenodd',
+          fill: '#ddd6fe',
+          fillStyle: 'solid',
+        }),
+      ];
+      if (showBounds) {
+        for (const d of list) drawBounds(ctx3, d);
+      }
+    }
+
+    for (const id of ['depth', 'angle', 'roughness', 'wallFill', 'style', 'curvedShading', 'showBounds']) {
+      document.getElementById(id).addEventListener('input', render);
+      document.getElementById(id).addEventListener('change', render);
+    }
+    render();
+  </script>
+</body>
+</html>

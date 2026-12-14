@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rough.js v5 — Drop-in CanvasRenderingContext2D Demo</title>
+  <style>
+    body { margin: 0; padding: 20px; font-family: system-ui, sans-serif; background: #f6f7f9; color: #1e293b; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 14px; }
+    h1 { font-size: 18px; margin: 0; }
+    nav a { color: #2563eb; text-decoration: none; font-size: 13px; margin-right: 10px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: #fff; padding: 12px 16px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 14px; font-size: 13px; }
+    .toggle { font-weight: 700; color: #2563eb; background: #eff6ff; padding: 6px 10px; border-radius: 6px; border: 1px solid #bfdbfe; }
+    canvas { display: block; background: #fffdf8; border: 1px solid #e2e8f0; border-radius: 8px; max-width: 100%; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 8px; font-size: 12px; overflow-x: auto; }
+    code { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Drop-in `RoughContext2D` — 1-Line Toggle Demo</h1>
+    <nav>
+      <a href="./index.html">Workbench</a>
+      <a href="./styles.html">Styles</a>
+      <a href="./fillers.html">Fillers</a>
+      <a href="./shadow3d.html">3D Shadow</a>
+      <a href="./bounds.html">Bounds</a>
+      <a href="./context2d.html">Context2D</a>
+      <a href="./map.html">US Map</a>
+    </nav>
+  </header>
+
+  <div class="controls">
+    <label class="toggle"><input id="useRough" type="checkbox" checked /> Use RoughContext2D (1-line swap!)</label>
+    <label>Style
+      <select id="style">
+        <option value="sketch" selected>sketch</option>
+        <option value="marker">marker</option>
+        <option value="wobbly">wobbly</option>
+        <option value="normal">normal</option>
+      </select>
+    </label>
+    <label>Fill Pattern
+      <select id="fillStyle">
+        <option value="hachure" selected>hachure</option>
+        <option value="solid">solid</option>
+        <option value="cross-hatch">cross-hatch</option>
+        <option value="zigzag">zigzag</option>
+        <option value="serpentine">serpentine</option>
+        <option value="dots">dots</option>
+      </select>
+    </label>
+    <label>Roughness <input id="roughness" type="range" min="0" max="2.5" step="0.1" value="1" /> <code id="rVal">1.0</code></label>
+    <label><input id="animate" type="checkbox" /> Animate (tests `resetFrameSeed()` zero-boil)</label>
+  </div>
+
+  <canvas id="canvas" width="960" height="460"></canvas>
+
+  <pre><code>// Standard Canvas2D scene code — swap ONE line:
+const nativeCtx = canvas.getContext('2d');
+const ctx = useRough ? rough.context2d(nativeCtx, { style, fillStyle, roughness, seed: 42 }) : nativeCtx;
+drawScene(ctx, phase); // Unchanged standard Canvas2D code!</code></pre>
+
+  <script type="module">
+    import rough from '../bundled/rough.esm.js';
+
+    const canvas = document.getElementById('canvas');
+    const nativeCtx = canvas.getContext('2d');
+    let phase = 0;
+    let rafId = 0;
+
+    // 100% standard HTML5 Canvas2D drawing code — knows NOTHING about Rough.js!
+    function drawScene(ctx, t) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Background subtle grid
+      ctx.save();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      for (let y = 70; y <= 370; y += 60) {
+        ctx.beginPath();
+        ctx.moveTo(60, y);
+        ctx.lineTo(520, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Bar chart with CanvasLinearGradient + solid/hachure fills + text
+      const values = [145, 220, 175, 275, 210];
+      const labels = ['Q1', 'Q2', 'Q3', 'Q4', 'Q5'];
+      const colors = ['#3b82f6', '#10b981', '#f97316', '#ec4899', '#8b5cf6'];
+
+      ctx.font = '600 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let i = 0; i < values.length; i++) {
+        const bx = 90 + i * 82;
+        const bh = values[i] + Math.sin(t + i) * 14;
+        const by = 370 - bh;
+        const grad = ctx.createLinearGradient(bx, by, bx, 370);
+        grad.addColorStop(0, colors[i]);
+        grad.addColorStop(1, '#ffffff');
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.fillRect(bx, by, 54, bh);
+        ctx.strokeRect(bx, by, 54, bh);
+        ctx.fillStyle = '#334155';
+        ctx.fillText(labels[i], bx + 27, 394);
+      }
+
+      // Axes
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(60, 50);
+      ctx.lineTo(60, 370);
+      ctx.lineTo(530, 370);
+      ctx.stroke();
+
+      // Transformed rotated diagram badge (tests save/translate/rotate/arc/roundRect)
+      ctx.save();
+      ctx.translate(740, 215);
+      ctx.rotate(Math.sin(t * 0.7) * 0.14);
+
+      ctx.fillStyle = '#fef3c7';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-145, -135, 290, 270, 22);
+      ctx.fill();
+      ctx.stroke();
+
+      // Concentric target circles
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, -15, 76, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.arc(0, -15, 36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Dashed callout line
+      ctx.save();
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-110, 92);
+      ctx.quadraticCurveTo(0, 62, 110, 92);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '700 15px system-ui, sans-serif';
+      ctx.fillText('Transformed CTM + Gradient', 0, 118);
+      ctx.restore();
+
+      // Title
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'left';
+      ctx.font = '700 16px system-ui, sans-serif';
+      ctx.fillText('Quarterly Revenue (Standard Canvas2D Code)', 60, 34);
+    }
+
+    function renderFrame() {
+      const useRough = document.getElementById('useRough').checked;
+      const style = document.getElementById('style').value;
+      const fillStyle = document.getElementById('fillStyle').value;
+      const roughness = parseFloat(document.getElementById('roughness').value);
+      document.getElementById('rVal').textContent = roughness.toFixed(1);
+
+      const ctx = useRough
+        ? rough.context2d(nativeCtx, {
+          style,
+          fillStyle,
+          roughness,
+          seed: 42,
+          fillOptions: { gap: 7 },
+        })
+        : nativeCtx;
+
+      if (useRough) ctx.resetFrameSeed();
+      drawScene(ctx, phase);
+    }
+
+    function tick() {
+      if (!document.getElementById('animate').checked) return;
+      phase += 0.04;
+      renderFrame();
+      rafId = requestAnimationFrame(tick);
+    }
+
+    for (const id of ['useRough', 'style', 'fillStyle', 'roughness']) {
+      document.getElementById(id).addEventListener('input', renderFrame);
+      document.getElementById(id).addEventListener('change', renderFrame);
+    }
+    document.getElementById('animate').addEventListener('change', (e) => {
+      cancelAnimationFrame(rafId);
+      if (e.target.checked) tick();
+      else renderFrame();
+    });
+
+    renderFrame();
+  </script>
+</body>
+</html>

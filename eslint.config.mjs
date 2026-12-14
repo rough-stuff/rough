@@ -21,6 +21,17 @@ export default tseslint.config(
     },
   },
   {
+    files: ['tests/**/*.mjs', 'benchmarks/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        console: 'readonly',
+        process: 'readonly',
+        window: 'readonly',
+        performance: 'readonly',
+      },
+    },
+  },
+  {
     ignores: ['bin/**', 'bundled/**', 'node_modules/**', 'benchmarks/baselines/**'],
   },
 );

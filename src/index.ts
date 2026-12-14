@@ -1,20 +1,12 @@
-import { Config } from './core/types.js';
+import { Config, RoughOptions } from './core/types.js';
 import { RoughCanvas } from './renderers/canvas.js';
 import { RoughSVG, toSVGString } from './renderers/svg.js';
 import { RoughGenerator } from './generator.js';
+import { RoughContext2D, RoughPath2D } from './context2d/index.js';
 import { getBounds } from './core/bounds.js';
 import { deserializeDrawable, hitTest, serializeDrawable } from './core/serialize.js';
 import { registerFiller, registerStyle } from './core/registry.js';
-import { setScanlineEngine } from './fillers/region.js';
-import { scanlineRows, scanlineSegments } from './fillers/scanline.js';
-import { hachureFiller } from './fillers/hachure-filler.js';
-import { crossHatchFiller } from './fillers/cross-hatch-filler.js';
-import { zigzagFiller } from './fillers/zigzag-filler.js';
-import { serpentineFiller } from './fillers/serpentine-filler.js';
-import { dotFiller } from './fillers/dot-filler.js';
-import { dashedFiller } from './fillers/dashed-filler.js';
-import { markerStyle } from './styles/marker-style.js';
-import { wobblyStyle } from './styles/wobbly-style.js';
+import { registerBuiltins } from './register-builtins.js';
 
 export * from './core.js';
 export { validateOpBuffer } from './core/op-buffer.js';
@@ -60,17 +52,11 @@ export { dashedFiller } from './fillers/dashed-filler.js';
 export { noise1D, fbm1D, periodicNoise1D, periodicFbm1D } from './styles/noise.js';
 export { markerStyle } from './styles/marker-style.js';
 export { wobblyStyle } from './styles/wobbly-style.js';
+export { generateShadow3DLayers } from './extrude/shadow3d.js';
+export { RoughContext2D, RoughPath2D, createRoughContext2D } from './context2d/index.js';
 
-// Wire analytical scanline engine & register all built-in fillers & rendering styles
-setScanlineEngine(scanlineSegments, scanlineRows);
-registerFiller(hachureFiller);
-registerFiller(crossHatchFiller);
-registerFiller(zigzagFiller);
-registerFiller(serpentineFiller);
-registerFiller(dotFiller);
-registerFiller(dashedFiller);
-registerStyle(markerStyle);
-registerStyle(wobblyStyle);
+// Register all built-in fillers, rendering styles, analytical scanline & 3D extrusion engines
+registerBuiltins();
 
 const rough = {
   canvas(canvas: HTMLCanvasElement | OffscreenCanvas, config?: Config): RoughCanvas {
@@ -84,6 +70,12 @@ const rough = {
   generator(config?: Config): RoughGenerator {
     return new RoughGenerator(config);
   },
+
+  context2d(ctx: CanvasRenderingContext2D, options?: RoughOptions): RoughContext2D {
+    return new RoughContext2D(ctx, options);
+  },
+
+  RoughPath2D,
 
   newSeed(): number {
     return RoughGenerator.newSeed();

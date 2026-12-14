@@ -5,9 +5,11 @@ import {
   DrawLayer,
   PathInfo,
   Point,
+  PRNGHandle,
   ResolvedFillOptions,
   ResolvedOptions,
   RoughOptions,
+  Shadow3DOptions,
 } from './core/types.js';
 import { PRNG, randomSeed } from './core/prng.js';
 import { getFiller, getStyle } from './core/registry.js';
@@ -24,6 +26,20 @@ import {
 } from './core/canonical.js';
 import { createFillRegion } from './fillers/region.js';
 import { drawableToPaths, layerToPathData } from './renderers/path-string.js';
+
+export type Shadow3DEngineFn = (
+  shape: CanonicalShape,
+  resolved: ResolvedOptions,
+  shadow3d: Readonly<Shadow3DOptions>,
+  prng: PRNGHandle,
+) => DrawLayer[];
+
+let shadow3DEngine: Shadow3DEngineFn | null = null;
+
+/** Internal hook wired by index.ts to attach the 3D extrusion engine while keeping roughjs/core lean. */
+export function setShadow3DEngine(fn: Shadow3DEngineFn): void {
+  shadow3DEngine = fn;
+}
 
 const NO_PAINT = 'none';
 
@@ -143,6 +159,19 @@ export class RoughGenerator {
     const resolved = resolveOptions(this.baseOptions, options);
     const prng = new PRNG(resolved.seed);
     const layers: DrawLayer[] = [];
+
+    // Stage 1b: Optional 3D Shadow / Extrusion (strictly closed shapes, drawn behind top face)
+    if (
+      shape.closed &&
+      resolved.shadow3d &&
+      resolved.shadow3d.depth > 0 &&
+      shadow3DEngine !== null
+    ) {
+      const shadowLayers = shadow3DEngine(shape, resolved, resolved.shadow3d, prng.fork(4));
+      for (let i = 0; i < shadowLayers.length; i++) {
+        layers.push(shadowLayers[i]!);
+      }
+    }
 
     const fillable =
       shape.subpaths.length > 0 &&

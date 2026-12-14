@@ -47,4 +47,34 @@ export default [
     ],
     plugins: [terserPlugin()],
   },
+  {
+    input: 'bin/context2d/index.js',
+    output: [
+      {
+        file: 'bundled/context2d.esm.js',
+        format: 'esm',
+      },
+      {
+        file: 'bundled/context2d.cjs',
+        format: 'cjs',
+        exports: 'named',
+      },
+    ],
+    plugins: [terserPlugin()],
+  },
+  {
+    input: 'bin/migrate/index.js',
+    output: [
+      {
+        file: 'bundled/migrate.esm.js',
+        format: 'esm',
+      },
+      {
+        file: 'bundled/migrate.cjs',
+        format: 'cjs',
+        exports: 'named',
+      },
+    ],
+    plugins: [terserPlugin()],
+  },
 ];
