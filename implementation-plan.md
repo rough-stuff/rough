@@ -89,8 +89,13 @@ rough/
 │   ├── snapshots/                    # Seeded SVG geometry snapshot regression tests
 │   └── visual/                       # Playwright + Pixelmatch visual & Canvas-vs-SVG parity tests
 ├── benchmarks/
-│   ├── core.bench.ts                 # Vitest/tinybench CPU & memory benchmarks (including v4 baseline comparisons)
-│   └── browser.html                  # Vanilla browser frame-time & Path2D cache benchmark
+│   ├── baselines/
+│   │   └── rough-v4.6.6.esm.js       # Frozen self-contained v4.6.6 ESM bundle captured BEFORE Phase 1 refactor (excluded from npm publish)
+│   ├── v4-vs-v5.bench.ts             # Vitest/tinybench head-to-head CPU comparison (v4.6.6 vs. v5)
+│   ├── v5-features.bench.ts          # Vitest/tinybench tracking v5-only features (marker, wobbly, serpentine, shadow3d, getBounds)
+│   ├── memory.mjs                    # `node --expose-gc` heap retention & transient allocation comparison (v4 vs. v5)
+│   ├── browser.html                  # Vanilla browser Canvas2D (direct vs. Path2D) & SVG DOM v4-vs-v5 benchmark page
+│   └── run-browser-bench.mjs         # Optional Playwright runner that executes browser.html headlessly & prints v4-vs-v5 speedup table
 ├── demos/                            # Zero-framework vanilla HTML5 + ES module interactive explorer
 │   ├── index.html                    # Main multi-panel interactive workbench
 │   ├── styles.html                   # 4-style showcase (normal / sketch / marker / wobbly + mixed fill/stroke styles)
@@ -387,9 +392,28 @@ Applies strictly to **closed shapes** (`rectangle`, `ellipse`, `circle`, `polygo
    - Snapshot rounded SVG `d` strings for every primitive × style (`normal`, `sketch`, `marker`, `wobbly`) × filler (all 7) × `shadow3d` combination with fixed seeds. Runs in `< 1s` with zero OS/GPU flakiness.
 3. **Tier 3 — Visual Regression & Canvas/SVG Parity** (`tests/visual/*.spec.ts`):
    - Playwright headless Chromium + Pixelmatch rendering every demo matrix in Canvas AND SVG side-by-side, checking against golden baselines and verifying Canvas-vs-SVG visual parity.
-4. **Tier 4 — Benchmarks** (`benchmarks/`):
-   - `vitest bench` (`tinybench`) comparing **v4.6.6 vs. v5** across: 1,000 rectangles (stroke, hachure, solid, zigzag, serpentine, dots), real US map ([us.json](./visual-tests/canvas/us.json)), 500 ellipses across all 4 styles, 3D pie charts & concave paths, `getBounds()`, and heap allocation delta.
-   - Browser benchmark (`benchmarks/browser.html`): Canvas direct vs. `Path2D` cache FPS and SVG DOM construction time.
+4. **Tier 4 — v4.6.6 vs. v5 Benchmark Suite** (`benchmarks/`):
+   - **Baseline Capture (Step 0 of Phase 1 — before modifying `src/`):**
+     - Build the current v4.6.6 repo via existing `npm run build` and copy the self-contained Rollup bundle (`bundled/rough.esm.js`, which already inlines `hachure-fill`, `path-data-parser`, `points-on-curve`, and `points-on-path`) to `benchmarks/baselines/rough-v4.6.6.esm.js`.
+     - Zero extra `package.json` dependencies, works 100% offline in both Node (`vitest bench`) and browsers (`<script type="module">`), excluded from npm publish via `package.json` `files`, and reproducible at any time from git tag/commit `v4.6.6`.
+   - **Apples-to-Apples Workload Parity:**
+     - Match equivalent configurations across both engines (`roughness: 1`, identical fixed `seed`, v4 default vs. v5 `style: 'sketch'`, identical `hachureGap`/`fillOptions.gap` and `hachureAngle`/`fillOptions.angle`) so comparisons measure true algorithmic & IR gains.
+   - **Headless CPU Comparison (`benchmarks/v4-vs-v5.bench.ts` via `vitest bench` / `tinybench`):**
+     - *Primitives (stroke only)*: 1,000 `line`, 1,000 `rectangle`, 500 `ellipse`, 500 `polygon` (8-gon), 500 `arc`, 500 `curve`.
+     - *Fill algorithms*: 200 filled rectangles & ellipses per shared fill style (`hachure`, `solid`, `cross-hatch`, `zigzag`, `dots`, `dashed`) at both standard (`gap: 4`) and dense/large (`gap: 1`, `800×800`) stress workloads.
+     - *Real-world complex SVG paths*: Full US map ([us.json](./visual-tests/canvas/us.json), 50+ multi-polygon states) with `hachure` and `solid` fills (exercises tokenizer, single- vs. triple-parsing, and scanline hatching).
+     - *SVG `d` path string serialization*: `toPaths` / `layerToPathData` with and without decimal precision rounding (`fixedDecimalPlaceDigits` vs. `precision`).
+   - **v5-Specific Feature Benchmarks (`benchmarks/v5-features.bench.ts`):**
+     - Track throughput for `marker`, `wobbly`, `serpentine`, `shadow3d` (convex pie charts + concave stars/donuts), `getBounds()`, `serializeDrawable()`/`deserializeDrawable()`, and `RoughContext2D`.
+   - **Memory & GC Allocation Comparison (`benchmarks/memory.mjs`, run with `node --expose-gc`):**
+     - Measures retained heap (`heapUsed` delta for 1,000 retained `Drawable` objects: v4 `Op[]` objects vs. v5 `Uint8Array`/`Float64Array` buffers) and transient GC pressure across 10,000 shape generations.
+   - **Browser Canvas & SVG Benchmarks (`benchmarks/browser.html` + `benchmarks/run-browser-bench.mjs`):**
+     - Loads `benchmarks/baselines/rough-v4.6.6.esm.js` and v5 `bundled/rough.esm.js` side-by-side in the same page:
+       - *Canvas immediate mode*: generate + draw 1,000 shapes per frame (v4 vs. v5).
+       - *Canvas retained mode*: redraw 1,000 cached `Drawable` objects × 60 frames (v4 replay vs. v5 direct typed-array vs. v5 2nd-draw lazy `Path2D` cache).
+       - *SVG DOM*: build & mount 500 rough shapes (`rough.svg()`), comparing JS creation ms, browser layout/paint frame ms, and total SVG `d` string byte size (v4 vs. v5).
+     - Outputs side-by-side ops/sec, mean/p95 ms, speedup multipliers (`v5 vs. v4`), and exportable JSON results.
+   - **Scripts**: `npm run bench` (CPU v4-vs-v5 + v5 features), `npm run bench:memory`, `npm run bench:browser`.
 
 ### 3.3 Framework-Free Interactive Demos (`demos/`)
 All built with pure HTML5, CSS, and native ES modules (zero frameworks, zero build step to inspect):
@@ -414,13 +438,13 @@ Each phase ends with passing unit/invariant tests and a working visual demo so a
 
 | Phase | Scope | Key Deliverables | Verification Gate |
 | :---: | :--- | :--- | :--- |
-| **Phase 1** | **Toolchain & Zero-Dep Core Foundation** | TS 5 + Rollup 4 + Vitest setup; `types.ts`, `op-buffer.ts`, `prng.ts`, `geometry.ts`, `path-parser.ts`, `flatten.ts`, `canonical.ts`, `bounds.ts`, `serialize.ts`, `registry.ts`. | Unit tests for PRNG, SVG parser (incl. compact arcs), flattening, exact `getBounds()`, typed buffer ops & serialization. |
-| **Phase 2** | **Backends, Generator & `normal` + `sketch` Styles** | `path-string.ts`, `canvas.ts` (lazy `Path2D` cache), `svg.ts` (`RoughSVG` + `toSVGString`), `generator.ts`, `normal-style.ts`, `sketch-style.ts` (new line saturation & harmonic ellipses). | `roughness: 0` exactness tests; determinism tests; `demos/index.html` & `demos/bounds.html` live visually; Canvas vs. SVG parity. |
-| **Phase 3** | **Analytical Scanline Engine & All 7 Fillers** | `scanline.ts` (`nonzero` + `evenodd` + exclusion), `region.ts`, `monotone-chains.ts`, `solid`, `hachure`, `cross-hatch`, `zigzag`, `serpentine`, `dots`, `dashed`. | Scanline & monotone-chain invariant tests (stars, donuts, fractional gaps, micro-scale); `demos/fillers.html` (`zigzag` vs. `serpentine` visual review). |
-| **Phase 4** | **`marker` & `wobbly` Rendering Styles** | `noise.ts`, `marker-style.ts` (variable-width `nonzero` contour, corner arcs/miters, `roughness: 0` crisp marker, fast fill strokes), `wobbly-style.ts` (arc-length band-limited normal wobble + round caps/joins). | Style & mixed fill/outline style tests; `demos/styles.html` live visual tuning across roughness `0..3`. |
+| **Phase 1** | **v4 Baseline Capture, Toolchain & Zero-Dep Core** | **First:** build & freeze `benchmarks/baselines/rough-v4.6.6.esm.js` from current HEAD before editing `src/`. Then TS 5 + Rollup 4 + Vitest setup; `types.ts`, `op-buffer.ts`, `prng.ts`, `geometry.ts`, `path-parser.ts`, `flatten.ts`, `canonical.ts`, `bounds.ts`, `serialize.ts`, `registry.ts`. | Frozen v4.6.6 ESM baseline verified importable in Node & browser; unit tests for PRNG, SVG parser (incl. compact arcs), flattening, exact `getBounds()`, typed buffer ops & serialization. |
+| **Phase 2** | **Backends, Generator, `normal` + `sketch` Styles & Initial v4-vs-v5 Benchmarks** | `path-string.ts`, `canvas.ts` (lazy `Path2D` cache), `svg.ts` (`RoughSVG` + `toSVGString`), `generator.ts`, `normal-style.ts`, `sketch-style.ts` (new line saturation & harmonic ellipses); initial `benchmarks/v4-vs-v5.bench.ts` (primitives + SVG `d`), `benchmarks/memory.mjs`, `benchmarks/browser.html`. | `roughness: 0` exactness tests; determinism tests; `demos/index.html` & `demos/bounds.html` live visually; Canvas vs. SVG parity; initial v4-vs-v5 stroke/memory/redraw benchmark numbers recorded. |
+| **Phase 3** | **Analytical Scanline Engine & All 7 Fillers** | `scanline.ts` (`nonzero` + `evenodd` + exclusion), `region.ts`, `monotone-chains.ts`, `solid`, `hachure`, `cross-hatch`, `zigzag`, `serpentine`, `dots`, `dashed`; expand `v4-vs-v5.bench.ts` with all shared fillers + US map (`us.json`). | Scanline & monotone-chain invariant tests (stars, donuts, fractional gaps, micro-scale); `demos/fillers.html` (`zigzag` vs. `serpentine` visual review); verified v5 filler & US map speedup over v4.6.6. |
+| **Phase 4** | **`marker` & `wobbly` Rendering Styles** | `noise.ts`, `marker-style.ts` (variable-width `nonzero` contour, corner arcs/miters, `roughness: 0` crisp marker, fast fill strokes), `wobbly-style.ts` (arc-length band-limited normal wobble + round caps/joins); add `v5-features.bench.ts`. | Style & mixed fill/outline style tests; `demos/styles.html` live visual tuning across roughness `0..3`; marker/wobbly perf targets verified. |
 | **Phase 5** | **3D Shadow / Extrusion (`shadow3d`)** | `shadow3d.ts` (analytical Bezier silhouette roots, wall strips, curved foreshortened shading, rim/drop/crease strokes) + `occlusion.ts` (concave/hole stroke & wall clipping). | Silhouette, offset, occlusion & bounds tests; `demos/shadow3d.html` recreating `pie1.jpg`/`pie2.jpg` style 3D charts + stars/donuts. |
-| **Phase 6** | **`RoughContext2D` & v4 Migration** | `rough-context2d.ts`, `rough-path2d.ts`, `migrate/index.ts` (`migrateV4Drawable`, `migrateV4Options`). | Canvas2D spec/CTM/state-stack/seed-stability tests; v4 migration round-trip tests; `demos/context2d.html`. |
-| **Phase 7** | **Visual Regression, Benchmarks, Packaging & Agent Docs** | Golden SVG snapshots, Playwright + Pixelmatch visual suite, v4-vs-v5 `vitest bench` + `benchmarks/browser.html`, `demos/map.html`, bundle size audit, `README.md`, `AGENTS.md`, `llms.txt`, `docs/llms-full.md`, `skills/roughjs/SKILL.md`. | Full CI green (lint, typecheck, unit, snapshots, visual tests), verified v5 speedup over v4, bundle size within budget. |
+| **Phase 6** | **`RoughContext2D` & v4 Migration** | `rough-context2d.ts`, `rough-path2d.ts`, `migrate/index.ts` (`migrateV4Drawable`, `migrateV4Options`). | Canvas2D spec/CTM/state-stack/seed-stability tests; v4 migration round-trip tests (validated directly against Drawables produced by `rough-v4.6.6.esm.js`!); `demos/context2d.html`. |
+| **Phase 7** | **Visual Regression, Full v4-vs-v5 Benchmark Report, Packaging & Agent Docs** | Golden SVG snapshots, Playwright + Pixelmatch visual suite, full v4-vs-v5 CPU + memory + Playwright browser benchmark report (`run-browser-bench.mjs`), `demos/map.html`, bundle size audit, `README.md`, `AGENTS.md`, `llms.txt`, `docs/llms-full.md`, `skills/roughjs/SKILL.md`. | Full CI green (lint, typecheck, unit, snapshots, visual tests), published v4.6.6-vs-v5 benchmark report showing speed & memory gains, bundle size within budget. |
 
 ---
 
