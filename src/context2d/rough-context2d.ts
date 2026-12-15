@@ -3,16 +3,17 @@ import {
   CanonicalSubpath,
   Drawable,
   FillRule,
-  OpCode,
   RoughOptions,
 } from '../core/types.js';
+import { replayOpsToPath } from '../core/op-buffer.js';
+import { canonicalRectangle } from '../core/canonical.js';
 import { AffineMatrix } from '../core/geometry.js';
 import { hashSeed, PRNG, randomSeed } from '../core/prng.js';
 import { getFiller, getStyle } from '../core/registry.js';
 import { resolveOptions } from '../generator.js';
 import { createFillRegion } from '../fillers/region.js';
 import { generateShadow3DLayers } from '../extrude/shadow3d.js';
-import { RoughPath2D } from './rough-path2d.js';
+import { emitEllipseToPath, RoughPath2D } from './rough-path2d.js';
 
 interface SavedState {
   ctm: AffineMatrix;
@@ -21,36 +22,7 @@ interface SavedState {
   dashOffset: number;
 }
 
-function replayLayer(ctx: CanvasRenderingContext2D, ops: Uint8Array, coords: Float64Array): void {
-  let ci = 0;
-  ctx.beginPath();
-  for (let i = 0; i < ops.length; i++) {
-    switch (ops[i]) {
-      case OpCode.MOVE:
-        ctx.moveTo(coords[ci++]!, coords[ci++]!);
-        break;
-      case OpCode.LINE:
-        ctx.lineTo(coords[ci++]!, coords[ci++]!);
-        break;
-      case OpCode.QUAD:
-        ctx.quadraticCurveTo(coords[ci++]!, coords[ci++]!, coords[ci++]!, coords[ci++]!);
-        break;
-      case OpCode.CUBIC:
-        ctx.bezierCurveTo(
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-        );
-        break;
-      case OpCode.CLOSE:
-        ctx.closePath();
-        break;
-    }
-  }
-}
+const EMPTY_DASH: number[] = [];
 
 function transformSubpath(sp: CanonicalSubpath, m: AffineMatrix): CanonicalSubpath {
   const coords = new Float64Array(sp.coords.length);
@@ -311,9 +283,10 @@ export class RoughContext2D {
 
   arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise = false): void {
     if (this.pathMixedCtm) {
-      const tmp = new RoughPath2D();
-      tmp.arc(x, y, radius, startAngle, endAngle, counterclockwise);
-      this.path.addPath(tmp, this.ctm);
+      if (radius < 0) {
+        throw new RangeError(`The radius provided (${radius}) is negative.`);
+      }
+      emitEllipseToPath(this.path, x, y, radius, radius, 0, startAngle, endAngle, counterclockwise, this.ctm);
     } else {
       this.path.arc(x, y, radius, startAngle, endAngle, counterclockwise);
     }
@@ -346,9 +319,7 @@ export class RoughContext2D {
     counterclockwise = false,
   ): void {
     if (this.pathMixedCtm) {
-      const tmp = new RoughPath2D();
-      tmp.ellipse(x, y, radiusX, radiusY, rotation, startAngle, endAngle, counterclockwise);
-      this.path.addPath(tmp, this.ctm);
+      emitEllipseToPath(this.path, x, y, radiusX, radiusY, rotation, startAngle, endAngle, counterclockwise, this.ctm);
     } else {
       this.path.ellipse(x, y, radiusX, radiusY, rotation, startAngle, endAngle, counterclockwise);
     }
@@ -405,6 +376,10 @@ export class RoughContext2D {
     if (inDeviceSpace) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
+    const baseCap = ctx.lineCap;
+    const baseJoin = ctx.lineJoin;
+    let curCap = baseCap;
+    let curJoin = baseJoin;
     let dashDirty = false;
     for (let i = 0; i < drawable.layers.length; i++) {
       const layer = drawable.layers[i]!;
@@ -412,21 +387,30 @@ export class RoughContext2D {
       const st = layer.style;
       if (st.color === 'none' || st.color === '') continue;
 
-      replayLayer(ctx, layer.ops, layer.coords);
+      ctx.beginPath();
+      replayOpsToPath(ctx, layer.ops, layer.coords);
       if (layer.mode === 'fill') {
         ctx.fillStyle = st.color;
         ctx.fill(st.fillRule ?? 'nonzero');
       } else {
         ctx.strokeStyle = st.color;
         ctx.lineWidth = st.width ?? 1;
-        if (st.lineCap) ctx.lineCap = st.lineCap;
-        if (st.lineJoin) ctx.lineJoin = st.lineJoin;
+        const cap = st.lineCap ?? baseCap;
+        if (cap !== curCap) {
+          ctx.lineCap = cap;
+          curCap = cap;
+        }
+        const join = st.lineJoin ?? baseJoin;
+        if (join !== curJoin) {
+          ctx.lineJoin = join;
+          curJoin = join;
+        }
         if (st.dash && st.dash.length > 0) {
           ctx.setLineDash(st.dash as number[]);
           ctx.lineDashOffset = st.dashOffset ?? 0;
           dashDirty = true;
         } else if (dashDirty) {
-          ctx.setLineDash([]);
+          ctx.setLineDash(EMPTY_DASH);
           ctx.lineDashOffset = 0;
           dashDirty = false;
         }
@@ -479,7 +463,7 @@ export class RoughContext2D {
     const layers = [];
 
     // Support shadow3d on fill() calls when configured in roughOptions
-    if (action === 'fill' && resolved.shadow3d && resolved.shadow3d.depth > 0) {
+    if (action === 'fill' && resolved.shadow3d && Number.isFinite(resolved.shadow3d.depth) && resolved.shadow3d.depth > 0) {
       const shadowLayers = generateShadow3DLayers(shape, resolved, resolved.shadow3d, prng.fork(4));
       for (let i = 0; i < shadowLayers.length; i++) {
         layers.push(shadowLayers[i]!);
@@ -583,15 +567,11 @@ export class RoughContext2D {
   }
 
   fillRect(x: number, y: number, w: number, h: number): void {
-    const tmp = new RoughPath2D();
-    tmp.rect(x, y, w, h);
-    this.drawSubpaths(tmp.getSubpaths(), 'fill', 'nonzero', false);
+    this.drawSubpaths(canonicalRectangle(x, y, w, h).subpaths, 'fill', 'nonzero', false);
   }
 
   strokeRect(x: number, y: number, w: number, h: number): void {
-    const tmp = new RoughPath2D();
-    tmp.rect(x, y, w, h);
-    this.drawSubpaths(tmp.getSubpaths(), 'stroke', 'nonzero', false);
+    this.drawSubpaths(canonicalRectangle(x, y, w, h).subpaths, 'stroke', 'nonzero', false);
   }
 
   clearRect(x: number, y: number, w: number, h: number): void {

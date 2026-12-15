@@ -33,6 +33,28 @@ function serializeStyle(style: LayerStyle): SerializedDrawLayer['style'] {
   return out;
 }
 
+function serializeShadow3D(shadow3d: NonNullable<ResolvedOptions['shadow3d']>): Record<string, unknown> {
+  return {
+    depth: shadow3d.depth,
+    ...(shadow3d.angle !== undefined ? { angle: shadow3d.angle } : {}),
+    ...(shadow3d.fill !== undefined ? { fill: typeof shadow3d.fill === 'string' ? shadow3d.fill : 'none' } : {}),
+    ...(shadow3d.fillStyle !== undefined
+      ? { fillStyle: typeof shadow3d.fillStyle === 'string' ? shadow3d.fillStyle : shadow3d.fillStyle.name }
+      : {}),
+    ...(shadow3d.fillRenderStyle !== undefined
+      ? {
+        fillRenderStyle:
+          typeof shadow3d.fillRenderStyle === 'string' ? shadow3d.fillRenderStyle : shadow3d.fillRenderStyle.name,
+      }
+      : {}),
+    ...(shadow3d.fillWeight !== undefined ? { fillWeight: shadow3d.fillWeight } : {}),
+    ...(shadow3d.fillOptions ? { fillOptions: { ...shadow3d.fillOptions } } : {}),
+    ...(shadow3d.stroke !== undefined ? { stroke: typeof shadow3d.stroke === 'string' ? shadow3d.stroke : 'none' } : {}),
+    ...(shadow3d.strokeWidth !== undefined ? { strokeWidth: shadow3d.strokeWidth } : {}),
+    ...(shadow3d.curvedShading !== undefined ? { curvedShading: shadow3d.curvedShading } : {}),
+  };
+}
+
 function serializeOptions(options: ResolvedOptions): Record<string, unknown> {
   return {
     roughness: options.roughness,
@@ -55,6 +77,7 @@ function serializeOptions(options: ResolvedOptions): Record<string, unknown> {
     ...(options.precision !== undefined ? { precision: options.precision } : {}),
     fillOptions: { ...options.fillOptions },
     styleOptions: { ...options.styleOptions },
+    ...(options.shadow3d ? { shadow3d: serializeShadow3D(options.shadow3d) } : {}),
   };
 }
 
@@ -89,6 +112,9 @@ export function deserializeDrawable(data: SerializedDrawable | string): Drawable
   }
 
   const layers: DrawLayer[] = parsed.layers.map((layer, idx) => {
+    if (!layer || !Array.isArray(layer.ops) || !Array.isArray(layer.coords) || !layer.style || typeof layer.style !== 'object') {
+      throw new Error(`Malformed serialized layer at index ${idx}.`);
+    }
     const ops = Uint8Array.from(layer.ops);
     const coords = Float64Array.from(layer.coords);
     if (!validateOpBuffer(ops, coords)) {
@@ -177,6 +203,9 @@ export function hitTest(drawable: Drawable, x: number, y: number, tolerance = 0)
   const layers = drawable.layers;
   for (let i = layers.length - 1; i >= 0; i--) {
     const layer = layers[i]!;
+    if (layer.style.color === 'none' || layer.style.color === '') {
+      continue;
+    }
     const subpaths = splitLayerSubpaths(layer);
     if (subpaths.length === 0) {
       continue;

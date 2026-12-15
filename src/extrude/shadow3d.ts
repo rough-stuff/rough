@@ -446,8 +446,26 @@ function generateCurvedWallShading(
     return [];
   }
 
+  const depth = Math.hypot(vx, vy);
+  if (depth < 1e-6) {
+    return [];
+  }
+  // Unit axis perpendicular to extrusion vector v; strictly increasing along every front-facing strip.
+  // Enforcing a minimum perpendicular advance preserves ~4x curved foreshortening while preventing
+  // grazing straight walls from collapsing into solid ink smudges.
+  const perpX = -vy / depth;
+  const perpY = vx / depth;
+  const startPerp = topFlat[0]! * perpX + topFlat[1]! * perpY;
+  const endPerp = topFlat[(n - 1) * 2]! * perpX + topFlat[(n - 1) * 2 + 1]! * perpY;
+  const minPerpGap = step * 0.25;
+  const edgeMargin = minPerpGap * 0.5;
+  if (endPerp - startPerp <= minPerpGap) {
+    return [];
+  }
+
   const out: FillPrimitive[] = [];
   let segIdx = 0;
+  let lastPerp = -Infinity;
 
   for (let s = step * 0.5; s < totalLen - step * 0.25; s += step) {
     while (segIdx < n - 2 && cumLen[segIdx + 1]! < s) {
@@ -458,6 +476,15 @@ function generateCurvedWallShading(
     const t = s1 > s0 ? (s - s0) / (s1 - s0) : 0;
     const px = topFlat[segIdx * 2]! + (topFlat[(segIdx + 1) * 2]! - topFlat[segIdx * 2]!) * t;
     const py = topFlat[segIdx * 2 + 1]! + (topFlat[(segIdx + 1) * 2 + 1]! - topFlat[segIdx * 2 + 1]!) * t;
+
+    const perp = px * perpX + py * perpY;
+    if (perp - startPerp < edgeMargin || endPerp - perp < edgeMargin) {
+      continue;
+    }
+    if (perp - lastPerp < minPerpGap) {
+      continue;
+    }
+    lastPerp = perp;
 
     const x1 = px;
     const y1 = py;
@@ -492,12 +519,17 @@ export function generateShadow3DLayers(
   shadow3d: Readonly<Shadow3DOptions>,
   prng: PRNGHandle,
 ): DrawLayer[] {
-  if (!shape.closed || shadow3d.depth <= 0 || shape.subpaths.length === 0) {
+  if (
+    !shape.closed ||
+    !Number.isFinite(shadow3d.depth) ||
+    shadow3d.depth <= 0 ||
+    shape.subpaths.length === 0
+  ) {
     return [];
   }
 
   const depth = shadow3d.depth;
-  const angleDeg = shadow3d.angle ?? 90;
+  const angleDeg = shadow3d.angle !== undefined && Number.isFinite(shadow3d.angle) ? shadow3d.angle : 90;
   const angleRad = angleDeg * DEG_TO_RAD;
   const vx = depth * Math.cos(angleRad);
   const vy = depth * Math.sin(angleRad);

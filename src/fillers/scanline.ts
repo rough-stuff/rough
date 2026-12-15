@@ -12,6 +12,7 @@ interface Edge {
 
 const DEG_TO_RAD = Math.PI / 180;
 const HORIZ_EPS = 1e-12;
+const COINCIDENT_X_EPS = 1e-9;
 const SPAN_EPS = 1e-7;
 
 /** Reusable scratch buffer for rotating contour vertices without allocating or mutating inputs. */
@@ -101,10 +102,6 @@ function buildEdges(
   }
 }
 
-function sortEdgesByYmin(edges: Edge[]): void {
-  edges.sort((a, b) => a.ymin - b.ymin);
-}
-
 function insertionSortAetByX(aet: Edge[], len: number): void {
   for (let i = 1; i < len; i++) {
     const key = aet[i]!;
@@ -119,26 +116,26 @@ function insertionSortAetByX(aet: Edge[], len: number): void {
 }
 
 /**
- * Analytical floating-point scanline sweeper returning world-space line segments
- * packed as Float64Array [x1, y1, x2, y2, ...].
- *
+ * Unified analytical floating-point scanline sweeper core.
  * - Steps directly by `gap` (O(H / gap), never single-pixel stepping)
- * - Zero mutation of input contours
- * - Full exact 'nonzero' and 'evenodd' support + optional exclusion contours
- * - Supports fractional gaps and arbitrary micro/macro coordinate scales with zero rounding
+ * - Batches coincident-x crossings so abutting polygons merge seamlessly without zero-width cracks
+ * - Zero mutation of input contours; supports 'nonzero', 'evenodd', and optional exclusion contours
  */
-export function scanlineSegments(
+function sweepScanlines(
   contours: readonly Float64Array[],
   gap: number,
   angleDeg: number,
-  fillRule: FillRule = 'nonzero',
-  excludeContours?: readonly Float64Array[],
-): Float64Array {
+  fillRule: FillRule,
+  excludeContours: readonly Float64Array[] | undefined,
+  onRowStart: ((y: number) => void) | null,
+  onSpan: (x1: number, x2: number, y: number, cosT: number, sinT: number) => void,
+  onRowEnd: ((y: number) => void) | null,
+): number {
+  const angleRad = angleDeg * DEG_TO_RAD;
   if (contours.length === 0) {
-    return new Float64Array(0);
+    return angleRad;
   }
   const step = Math.max(gap, 1e-4);
-  const angleRad = angleDeg * DEG_TO_RAD;
   const cosT = Math.cos(angleRad);
   const sinT = Math.sin(angleRad);
 
@@ -153,17 +150,15 @@ export function scanlineSegments(
 
   const edgeCount = edges.length;
   if (edgeCount === 0 || bounds.minY >= bounds.maxY) {
-    return new Float64Array(0);
+    return angleRad;
   }
 
-  sortEdgesByYmin(edges);
+  edges.sort((a, b) => a.ymin - b.ymin);
 
   const useEvenOdd = fillRule === 'evenodd';
   const aet: Edge[] = [];
   let aetLen = 0;
   let edgeIdx = 0;
-
-  const out: number[] = [];
   let y = bounds.minY + step * 0.5;
 
   while (y < bounds.maxY) {
@@ -191,6 +186,10 @@ export function scanlineSegments(
       }
     }
 
+    if (onRowStart !== null) {
+      onRowStart(y);
+    }
+
     if (aetLen >= 2) {
       insertionSortAetByX(aet, aetLen);
 
@@ -201,43 +200,79 @@ export function scanlineSegments(
       let active = false;
       let spanStart = 0;
 
-      for (let i = 0; i < aetLen; i++) {
-        const e = aet[i]!;
-        if (e.isExclude) {
-          exclWinding += e.dir;
-          exclParity ^= 1;
-        } else {
-          mainWinding += e.dir;
-          mainParity ^= 1;
+      let i = 0;
+      while (i < aetLen) {
+        const xVal = aet[i]!.x;
+        // Batch all coincident crossings at the same x before toggling active state
+        while (i < aetLen && aet[i]!.x - xVal <= COINCIDENT_X_EPS) {
+          const e = aet[i]!;
+          if (e.isExclude) {
+            exclWinding += e.dir;
+            exclParity ^= 1;
+          } else {
+            mainWinding += e.dir;
+            mainParity ^= 1;
+          }
+          i++;
         }
+
         const mainIn = useEvenOdd ? mainParity === 1 : mainWinding !== 0;
         const exclIn = hasExclude ? (useEvenOdd ? exclParity === 1 : exclWinding !== 0) : false;
         const nowActive = mainIn && !exclIn;
 
         if (!active && nowActive) {
-          spanStart = e.x;
+          spanStart = xVal;
           active = true;
         } else if (active && !nowActive) {
-          const spanEnd = e.x;
-          if (spanEnd - spanStart > SPAN_EPS) {
-            // Rotate span back to world space by +angleRad
-            const ySin = y * sinT;
-            const yCos = y * cosT;
-            out.push(
-              spanStart * cosT - ySin,
-              spanStart * sinT + yCos,
-              spanEnd * cosT - ySin,
-              spanEnd * sinT + yCos,
-            );
+          if (xVal - spanStart > SPAN_EPS) {
+            onSpan(spanStart, xVal, y, cosT, sinT);
           }
           active = false;
         }
       }
     }
 
+    if (onRowEnd !== null) {
+      onRowEnd(y);
+    }
+
     y += step;
   }
 
+  return angleRad;
+}
+
+/**
+ * Analytical floating-point scanline sweeper returning world-space line segments
+ * packed as Float64Array [x1, y1, x2, y2, ...].
+ */
+export function scanlineSegments(
+  contours: readonly Float64Array[],
+  gap: number,
+  angleDeg: number,
+  fillRule: FillRule = 'nonzero',
+  excludeContours?: readonly Float64Array[],
+): Float64Array {
+  const out: number[] = [];
+  sweepScanlines(
+    contours,
+    gap,
+    angleDeg,
+    fillRule,
+    excludeContours,
+    null,
+    (x1, x2, y, cosT, sinT) => {
+      const ySin = y * sinT;
+      const yCos = y * cosT;
+      out.push(
+        x1 * cosT - ySin,
+        x1 * sinT + yCos,
+        x2 * cosT - ySin,
+        x2 * sinT + yCos,
+      );
+    },
+    null,
+  );
   return Float64Array.from(out);
 }
 
@@ -252,101 +287,25 @@ export function scanlineRows(
   fillRule: FillRule = 'nonzero',
   excludeContours?: readonly Float64Array[],
 ): { readonly rows: readonly ScanlineRow[]; readonly angleRad: number } {
-  const angleRad = angleDeg * DEG_TO_RAD;
-  if (contours.length === 0) {
-    return { rows: [], angleRad };
-  }
-  const step = Math.max(gap, 1e-4);
-  const cosT = Math.cos(angleRad);
-  const sinT = Math.sin(angleRad);
-
-  const edges: Edge[] = [];
-  const bounds = { minY: Infinity, maxY: -Infinity };
-  buildEdges(contours, cosT, sinT, false, edges, bounds);
-
-  const hasExclude = excludeContours !== undefined && excludeContours.length > 0;
-  if (hasExclude) {
-    buildEdges(excludeContours, cosT, sinT, true, edges, bounds);
-  }
-
-  const edgeCount = edges.length;
-  if (edgeCount === 0 || bounds.minY >= bounds.maxY) {
-    return { rows: [], angleRad };
-  }
-
-  sortEdgesByYmin(edges);
-
-  const useEvenOdd = fillRule === 'evenodd';
-  const aet: Edge[] = [];
-  let aetLen = 0;
-  let edgeIdx = 0;
-
   const rows: ScanlineRow[] = [];
-  let y = bounds.minY + step * 0.5;
+  let curSpans: ScanlineSpan[] = [];
 
-  while (y < bounds.maxY) {
-    let writeIdx = 0;
-    for (let i = 0; i < aetLen; i++) {
-      const e = aet[i]!;
-      if (y < e.ymax) {
-        e.x += step * e.islope;
-        aet[writeIdx++] = e;
-      }
-    }
-    aetLen = writeIdx;
-
-    while (edgeIdx < edgeCount) {
-      const e = edges[edgeIdx]!;
-      if (e.ymin > y) {
-        break;
-      }
-      edgeIdx++;
-      if (y < e.ymax) {
-        e.x = e.x0 + (y - e.ymin) * e.islope;
-        aet[aetLen++] = e;
-      }
-    }
-
-    const spans: ScanlineSpan[] = [];
-    if (aetLen >= 2) {
-      insertionSortAetByX(aet, aetLen);
-
-      let mainWinding = 0;
-      let mainParity = 0;
-      let exclWinding = 0;
-      let exclParity = 0;
-      let active = false;
-      let spanStart = 0;
-
-      for (let i = 0; i < aetLen; i++) {
-        const e = aet[i]!;
-        if (e.isExclude) {
-          exclWinding += e.dir;
-          exclParity ^= 1;
-        } else {
-          mainWinding += e.dir;
-          mainParity ^= 1;
-        }
-        const mainIn = useEvenOdd ? mainParity === 1 : mainWinding !== 0;
-        const exclIn = hasExclude ? (useEvenOdd ? exclParity === 1 : exclWinding !== 0) : false;
-        const nowActive = mainIn && !exclIn;
-
-        if (!active && nowActive) {
-          spanStart = e.x;
-          active = true;
-        } else if (active && !nowActive) {
-          const spanEnd = e.x;
-          if (spanEnd - spanStart > SPAN_EPS) {
-            spans.push({ x1: spanStart, x2: spanEnd, y });
-          }
-          active = false;
-        }
-      }
-    }
-
-    rows.push({ y, spans });
-    y += step;
-  }
+  const angleRad = sweepScanlines(
+    contours,
+    gap,
+    angleDeg,
+    fillRule,
+    excludeContours,
+    () => {
+      curSpans = [];
+    },
+    (x1, x2, y) => {
+      curSpans.push({ x1, x2, y });
+    },
+    (y) => {
+      rows.push({ y, spans: curSpans });
+    },
+  );
 
   return { rows, angleRad };
 }

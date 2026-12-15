@@ -225,7 +225,7 @@ function frame() {
 
 | Removed / Changed in v4 | v5 Equivalent |
 | :--- | :--- |
-| `hachureAngle` | `fillOptions: { angle }` (note: `0°` = horizontal, `90°` = vertical, `-41°` = `/`) |
+| `hachureAngle` | `fillOptions: { angle }` (`0°` = horizontal, `90°` = vertical, `-41°` = `/`; `migrateV4Options()` converts v4's vertical-based `hachureAngle` via `90° - h`) |
 | `hachureGap` | `fillOptions: { gap }` |
 | `dashOffset` / `dashGap` | `fillOptions: { dashLength, dashGap }` |
 | `bowing` | `styleOptions: { bowing }` |

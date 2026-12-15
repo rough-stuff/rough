@@ -164,6 +164,7 @@ export class RoughGenerator {
     if (
       shape.closed &&
       resolved.shadow3d &&
+      Number.isFinite(resolved.shadow3d.depth) &&
       resolved.shadow3d.depth > 0 &&
       shadow3DEngine !== null
     ) {

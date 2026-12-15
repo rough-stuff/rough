@@ -307,8 +307,6 @@ function emitSketchSubpathStroke(
   let cy = 0;
   let sx = 0;
   let sy = 0;
-  let drawX = 0;
-  let drawY = 0;
   let needMove = true;
   let ci = 0;
 
@@ -320,8 +318,6 @@ function emitSketchSubpathStroke(
         cy = coords[ci++]!;
         sx = cx;
         sy = cy;
-        drawX = cx;
-        drawY = cy;
         needMove = true;
         break;
       }
@@ -332,8 +328,6 @@ function emitSketchSubpathStroke(
         emitSketchLine(builder, cx, cy, x, y, roughness, bowingScale, width, preserveVertices, passScale, prng);
         cx = x;
         cy = y;
-        drawX = x;
-        drawY = y;
         needMove = true;
         break;
       }
@@ -346,9 +340,10 @@ function emitSketchSubpathStroke(
         const chord = Math.hypot(x - cx, y - cy);
         const sigma = lineSigma(chord, roughness, width) * passScale;
         if (needMove) {
-          drawX = preserveVertices ? cx : cx + prng.signed(sigma * 0.5);
-          drawY = preserveVertices ? cy : cy + prng.signed(sigma * 0.5);
-          builder.moveTo(drawX, drawY);
+          builder.moveTo(
+            preserveVertices ? cx : cx + prng.signed(sigma * 0.5),
+            preserveVertices ? cy : cy + prng.signed(sigma * 0.5),
+          );
           needMove = false;
         }
         const ex = preserveVertices ? x : x + prng.signed(sigma * 0.5);
@@ -356,8 +351,6 @@ function emitSketchSubpathStroke(
         builder.quadTo(qx + prng.signed(sigma), qy + prng.signed(sigma), ex, ey);
         cx = x;
         cy = y;
-        drawX = ex;
-        drawY = ey;
         break;
       }
 
@@ -371,9 +364,10 @@ function emitSketchSubpathStroke(
         const chord = Math.hypot(x - cx, y - cy);
         const sigma = lineSigma(chord, roughness, width) * passScale;
         if (needMove) {
-          drawX = preserveVertices ? cx : cx + prng.signed(sigma * 0.5);
-          drawY = preserveVertices ? cy : cy + prng.signed(sigma * 0.5);
-          builder.moveTo(drawX, drawY);
+          builder.moveTo(
+            preserveVertices ? cx : cx + prng.signed(sigma * 0.5),
+            preserveVertices ? cy : cy + prng.signed(sigma * 0.5),
+          );
           needMove = false;
         }
         const ex = preserveVertices ? x : x + prng.signed(sigma * 0.5);
@@ -388,8 +382,6 @@ function emitSketchSubpathStroke(
         );
         cx = x;
         cy = y;
-        drawX = ex;
-        drawY = ey;
         break;
       }
 
@@ -399,8 +391,6 @@ function emitSketchSubpathStroke(
         }
         cx = sx;
         cy = sy;
-        drawX = sx;
-        drawY = sy;
         needMove = true;
         break;
       }

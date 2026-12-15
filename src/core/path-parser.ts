@@ -323,6 +323,7 @@ export function parseSVGPath(d: string): CanonicalSubpath[] {
       continue;
     }
 
+    const loopStartIdx = idx;
     switch (cmd) {
       case 77: // M
       case 109: { // m
@@ -528,6 +529,12 @@ export function parseSVGPath(d: string): CanonicalSubpath[] {
         cmd = 0;
         break;
       }
+    }
+
+    // Guarantee forward progress on any malformed command parameters (e.g. invalid arc flag '2')
+    if (idx === loopStartIdx) {
+      idx++;
+      cmd = 0;
     }
   }
 

@@ -188,11 +188,21 @@ export function canonicalArc(
   const rx = Math.abs(width * 0.5);
   const ry = Math.abs(height * 0.5);
 
+  if (!Number.isFinite(start) || !Number.isFinite(stop)) {
+    return {
+      kind: 'arc',
+      closed,
+      subpaths: [],
+      arc: { cx, cy, rx, ry, start: 0, stop: 0, closed },
+    };
+  }
+
   let strt = start;
   let stp = stop;
-  while (strt < 0) {
-    strt += TWO_PI;
-    stp += TWO_PI;
+  if (strt < 0) {
+    const shift = Math.ceil(-strt / TWO_PI) * TWO_PI;
+    strt += shift;
+    stp += shift;
   }
   if (stp - strt > TWO_PI) {
     strt = 0;

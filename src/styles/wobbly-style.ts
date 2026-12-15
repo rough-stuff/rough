@@ -13,6 +13,7 @@ import { normalStyle } from './normal-style.js';
 import { fbm1D, periodicFbm1D } from './noise.js';
 
 const CORNER_COS_THRESHOLD = Math.cos((35 * Math.PI) / 180);
+const LINE_PTS_BUF = new Float64Array(4);
 
 interface PolySpan {
   readonly pts: Float64Array;
@@ -104,6 +105,7 @@ function emitWobblySpan(
   ampScale: number,
   prng: PRNGHandle,
   cornerOffsets?: Map<string, [number, number]>,
+  continueSubpath = false,
 ): void {
   const n = pts.length >> 1;
   if (n < 2) {
@@ -210,7 +212,40 @@ function emitWobblySpan(
     out[k * 2 + 1] = py + ny * disp + jy;
   }
 
-  emitCatmullRomPacked(builder, out, closed, 0.1);
+  if (!continueSubpath) {
+    emitCatmullRomPacked(builder, out, closed, 0.1);
+    return;
+  }
+
+  // Emit cubic segments continuing an already-open closed region subpath (no intermediate MOVE)
+  const m = out.length >> 1;
+  if (m === 2) {
+    builder.lineTo(out[2]!, out[3]!);
+    return;
+  }
+  const sFactor = (1 - 0.1) / 6;
+  for (let i = 0; i < m - 1; i++) {
+    const i0 = Math.max(0, i - 1);
+    const i1 = i;
+    const i2 = i + 1;
+    const i3 = Math.min(m - 1, i + 2);
+    const x0 = out[i0 * 2]!;
+    const y0 = out[i0 * 2 + 1]!;
+    const x1 = out[i1 * 2]!;
+    const y1 = out[i1 * 2 + 1]!;
+    const x2 = out[i2 * 2]!;
+    const y2 = out[i2 * 2 + 1]!;
+    const x3 = out[i3 * 2]!;
+    const y3 = out[i3 * 2 + 1]!;
+    builder.cubicTo(
+      x1 + (x2 - x0) * sFactor,
+      y1 + (y2 - y0) * sFactor,
+      x2 - (x3 - x1) * sFactor,
+      y2 - (y3 - y1) * sFactor,
+      x2,
+      y2,
+    );
+  }
 }
 
 function emitWobblyDot(
@@ -322,23 +357,52 @@ export const wobblyStyle: RenderStyle = {
           for (let s = 0; s < p.subpaths.length; s++) {
             const sp = p.subpaths[s]!;
             const flat = flattenSubpath(sp, 0.6);
-            emitWobblySpan(
-              fillBuilder,
-              flat,
-              true,
-              roughness,
-              wavelength,
-              preserveVertices,
-              0.65,
-              ctx.prng,
-              cornerOffsets,
-            );
+            const spans = splitAtSharpCorners(flat, true);
+            if (spans.length === 1 && spans[0]!.closed) {
+              emitWobblySpan(
+                fillBuilder,
+                spans[0]!.pts,
+                true,
+                roughness,
+                wavelength,
+                preserveVertices,
+                0.65,
+                ctx.prng,
+                cornerOffsets,
+              );
+            } else if (spans.length > 0) {
+              let started = false;
+              for (let k = 0; k < spans.length; k++) {
+                const beforeOps = fillBuilder.opCount;
+                emitWobblySpan(
+                  fillBuilder,
+                  spans[k]!.pts,
+                  false,
+                  roughness,
+                  wavelength,
+                  preserveVertices,
+                  0.65,
+                  ctx.prng,
+                  cornerOffsets,
+                  started,
+                );
+                if (fillBuilder.opCount > beforeOps) {
+                  started = true;
+                }
+              }
+              if (started) {
+                fillBuilder.closePath();
+              }
+            }
           }
           break;
         }
         case 'line': {
-          const pts = Float64Array.from([p.x1, p.y1, p.x2, p.y2]);
-          emitWobblySpan(strokeBuilder, pts, false, roughness, wavelength, preserveVertices, 0.85, ctx.prng);
+          LINE_PTS_BUF[0] = p.x1;
+          LINE_PTS_BUF[1] = p.y1;
+          LINE_PTS_BUF[2] = p.x2;
+          LINE_PTS_BUF[3] = p.y2;
+          emitWobblySpan(strokeBuilder, LINE_PTS_BUF, false, roughness, wavelength, preserveVertices, 0.85, ctx.prng);
           break;
         }
         case 'polyline': {

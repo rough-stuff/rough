@@ -157,3 +157,43 @@ export function validateOpBuffer(ops: Uint8Array, coords: Float64Array): boolean
   }
   return expectedCoords === coords.length;
 }
+
+/** Structural subset of CanvasRenderingContext2D / OffscreenCanvasRenderingContext2D / Path2D. */
+export interface CanvasPathTarget {
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void;
+  bezierCurveTo(cp1x: number, cp1y: number, cp2x: number, cp2y: number, x: number, y: number): void;
+  closePath(): void;
+}
+
+/** Replay a packed OpCode + Float64Array command buffer into any Canvas2D context or Path2D. */
+export function replayOpsToPath(target: CanvasPathTarget, ops: Uint8Array, coords: Float64Array): void {
+  let ci = 0;
+  for (let i = 0; i < ops.length; i++) {
+    switch (ops[i]) {
+      case OpCode.MOVE:
+        target.moveTo(coords[ci++]!, coords[ci++]!);
+        break;
+      case OpCode.LINE:
+        target.lineTo(coords[ci++]!, coords[ci++]!);
+        break;
+      case OpCode.QUAD:
+        target.quadraticCurveTo(coords[ci++]!, coords[ci++]!, coords[ci++]!, coords[ci++]!);
+        break;
+      case OpCode.CUBIC:
+        target.bezierCurveTo(
+          coords[ci++]!,
+          coords[ci++]!,
+          coords[ci++]!,
+          coords[ci++]!,
+          coords[ci++]!,
+          coords[ci++]!,
+        );
+        break;
+      case OpCode.CLOSE:
+        target.closePath();
+        break;
+    }
+  }
+}

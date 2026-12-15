@@ -12,11 +12,12 @@ import { flattenSubpath } from '../core/flatten.js';
 import { fbm1D, periodicFbm1D } from './noise.js';
 
 const SHARP_CORNER_COS = Math.cos((45 * Math.PI) / 180);
+const FAST_MARKER_CONTOUR = new Float64Array(24);
 
 /**
  * Emit a closed polygon contour as C1-continuous quadratic midpoint Beziers (OpCode.QUAD).
  */
-function emitClosedMidpointQuads(builder: OpBufferBuilder, pts: readonly number[]): void {
+function emitClosedMidpointQuads(builder: OpBufferBuilder, pts: ArrayLike<number>): void {
   const n = pts.length >> 1;
   if (n < 3) {
     return;
@@ -416,8 +417,10 @@ function emitMarkerPolyline(
 
   const pressSeed = (prng.next() * 0xffffffff) | 0;
   const edgeSeed = (prng.next() * 0xffffffff) | 0;
+  const edgeSeedR = (edgeSeed ^ 0x517cc1b7) | 0;
   const pressOffset = prng.range(0, 1000);
   const pressCycles = Math.max(2, Math.round(totalLen / 48));
+  const edgeCycles = Math.max(4, Math.round(totalLen / 14));
   const edgeTextureAmp = roughness > 1.2 ? Math.min(0.16, (roughness - 1.2) * 0.08) : 0;
 
   // Precompute segment unit tangents & lengths
@@ -494,8 +497,12 @@ function emitMarkerPolyline(
     const r = Math.max(0.15, baseR * clamp(pressure, 0.3, 1.55) * taperFactor);
 
     if (edgeTextureAmp > 0) {
-      const eL = fbm1D(s / 14 + pressOffset * 0.5, edgeSeed) * edgeTextureAmp;
-      const eR = fbm1D(s / 14 + pressOffset * 0.5 + 31.7, (edgeSeed ^ 0x517cc1b7) | 0) * edgeTextureAmp;
+      const eL = (closed
+        ? periodicFbm1D(u, edgeCycles, edgeSeed)
+        : fbm1D(s / 14 + pressOffset * 0.5, edgeSeed)) * edgeTextureAmp;
+      const eR = (closed
+        ? periodicFbm1D(u, edgeCycles, edgeSeedR)
+        : fbm1D(s / 14 + pressOffset * 0.5 + 31.7, edgeSeedR)) * edgeTextureAmp;
       leftR[i] = Math.max(0.12, r * (1 + eL));
       rightR[i] = Math.max(0.12, r * (1 + eR));
     } else {
@@ -694,22 +701,21 @@ function emitFastMarkerLine(
   const p3x = x1 + dx * 0.75 + nx * (bow * 0.7);
   const p3y = y1 + dy * 0.75 + ny * (bow * 0.7);
 
-  // 12-point tapered lozenge outline emitted directly as C1 midpoint quads
-  const contour = [
-    x1 - ux * r0, y1 - uy * r0,
-    x1 + nx * r0, y1 + ny * r0,
-    p1x + nx * r1, p1y + ny * r1,
-    p2x + nx * r2, p2y + ny * r2,
-    p3x + nx * r3, p3y + ny * r3,
-    x2 + nx * r4, y2 + ny * r4,
-    x2 + ux * r4, y2 + uy * r4,
-    x2 - nx * r4, y2 - ny * r4,
-    p3x - nx * r3, p3y - ny * r3,
-    p2x - nx * r2, p2y - ny * r2,
-    p1x - nx * r1, p1y - ny * r1,
-    x1 - nx * r0, y1 - ny * r0,
-  ];
-  emitClosedMidpointQuads(builder, contour);
+  // 12-point tapered lozenge outline emitted directly as C1 midpoint quads (zero per-line allocation)
+  const c = FAST_MARKER_CONTOUR;
+  c[0] = x1 - ux * r0; c[1] = y1 - uy * r0;
+  c[2] = x1 + nx * r0; c[3] = y1 + ny * r0;
+  c[4] = p1x + nx * r1; c[5] = p1y + ny * r1;
+  c[6] = p2x + nx * r2; c[7] = p2y + ny * r2;
+  c[8] = p3x + nx * r3; c[9] = p3y + ny * r3;
+  c[10] = x2 + nx * r4; c[11] = y2 + ny * r4;
+  c[12] = x2 + ux * r4; c[13] = y2 + uy * r4;
+  c[14] = x2 - nx * r4; c[15] = y2 - ny * r4;
+  c[16] = p3x - nx * r3; c[17] = p3y - ny * r3;
+  c[18] = p2x - nx * r2; c[19] = p2y - ny * r2;
+  c[20] = p1x - nx * r1; c[21] = p1y - ny * r1;
+  c[22] = x1 - nx * r0; c[23] = y1 - ny * r0;
+  emitClosedMidpointQuads(builder, c);
 }
 
 function emitMarkerDot(
@@ -853,7 +859,7 @@ export const markerStyle: RenderStyle = {
               const flat = flattenSubpath(sp, 0.5);
               const { pts } = prepareMarkerSpine(flat, true, roughness * 0.65, preserveVertices, ctx.prng);
               if (pts.length >= 6) {
-                emitClosedMidpointQuads(regionBuilder, Array.from(pts));
+                emitClosedMidpointQuads(regionBuilder, pts);
               }
             }
           }

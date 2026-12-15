@@ -209,9 +209,15 @@ describe('Phase 6: v4.6.6 Migration Helpers (migrateV4Options & migrateV4Drawabl
       fillDashOffset: 2,
       precision: 2,
       simplification: 2,
-      fillOptions: { angle: -30, gap: 6, dashLength: 8, dashGap: 4 },
+      fillOptions: { angle: -60, gap: 6, dashLength: 8, dashGap: 4 },
       styleOptions: { bowing: 2.5, strokes: 1 },
     });
+
+    // v4 hachureAngle (0° = vertical, 90° = horizontal, -41° = -49° from horizontal) converts accurately
+    expect(migrateV4Options({ hachureAngle: 0 }).fillOptions?.angle).toBe(90);
+    expect(migrateV4Options({ hachureAngle: 90 }).fillOptions?.angle).toBe(0);
+    expect(migrateV4Options({ hachureAngle: -41 }).fillOptions?.angle).toBe(-49);
+    expect(migrateV4Options({ hachureAngle: 45 }).fillOptions?.angle).toBe(45);
 
     // v4 sentinel values (-1, seed: 0) are cleaned up
     const clean = migrateV4Options({ hachureGap: -1, fillWeight: -1, seed: 0 });

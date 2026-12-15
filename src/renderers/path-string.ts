@@ -14,15 +14,15 @@ export function layerToPathData(
     return '';
   }
 
-  const useRound = precision !== undefined && precision >= 0;
-  const scale = useRound ? Math.pow(10, precision) : 1;
+  const useRound = precision !== undefined && Number.isFinite(precision) && precision >= 0;
+  const scale = useRound ? Math.pow(10, Math.min(Math.floor(precision), 12)) : 1;
   const chunks = new Array<string>(opLen);
   let ci = 0;
 
   if (useRound) {
-    const invScale = 1 / scale;
+    // Divide by exact integer power of 10 (not * (1 / scale)) to avoid IEEE-754 double rounding artifacts
     const fmt = (v: number): number => {
-      const r = Math.round(v * scale) * invScale;
+      const r = Math.round(v * scale) / scale;
       return r === 0 ? 0 : r;
     };
     for (let i = 0; i < opLen; i++) {

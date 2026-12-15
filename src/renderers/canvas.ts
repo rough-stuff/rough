@@ -1,4 +1,5 @@
-import { Config, Drawable, DrawLayer, OpCode, Point, ResolvedOptions, RoughOptions } from '../core/types.js';
+import { Config, Drawable, DrawLayer, Point, ResolvedOptions, RoughOptions } from '../core/types.js';
+import { replayOpsToPath } from '../core/op-buffer.js';
 import { RoughGenerator } from '../generator.js';
 
 type CanvasTarget = HTMLCanvasElement | OffscreenCanvas;
@@ -10,67 +11,13 @@ const EMPTY_DASH: number[] = [];
 
 function buildPath2D(layer: DrawLayer): Path2D {
   const path = new Path2D();
-  const { ops, coords } = layer;
-  let ci = 0;
-  for (let i = 0; i < ops.length; i++) {
-    switch (ops[i]) {
-      case OpCode.MOVE:
-        path.moveTo(coords[ci++]!, coords[ci++]!);
-        break;
-      case OpCode.LINE:
-        path.lineTo(coords[ci++]!, coords[ci++]!);
-        break;
-      case OpCode.QUAD:
-        path.quadraticCurveTo(coords[ci++]!, coords[ci++]!, coords[ci++]!, coords[ci++]!);
-        break;
-      case OpCode.CUBIC:
-        path.bezierCurveTo(
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-        );
-        break;
-      case OpCode.CLOSE:
-        path.closePath();
-        break;
-    }
-  }
+  replayOpsToPath(path, layer.ops, layer.coords);
   return path;
 }
 
 function replayLayerDirect(ctx: CanvasCtx, layer: DrawLayer): void {
-  const { ops, coords } = layer;
-  let ci = 0;
   ctx.beginPath();
-  for (let i = 0; i < ops.length; i++) {
-    switch (ops[i]) {
-      case OpCode.MOVE:
-        ctx.moveTo(coords[ci++]!, coords[ci++]!);
-        break;
-      case OpCode.LINE:
-        ctx.lineTo(coords[ci++]!, coords[ci++]!);
-        break;
-      case OpCode.QUAD:
-        ctx.quadraticCurveTo(coords[ci++]!, coords[ci++]!, coords[ci++]!, coords[ci++]!);
-        break;
-      case OpCode.CUBIC:
-        ctx.bezierCurveTo(
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-          coords[ci++]!,
-        );
-        break;
-      case OpCode.CLOSE:
-        ctx.closePath();
-        break;
-    }
-  }
+  replayOpsToPath(ctx, layer.ops, layer.coords);
 }
 
 export class RoughCanvas {

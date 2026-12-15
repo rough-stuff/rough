@@ -1,7 +1,104 @@
-import { CanonicalSubpath, OpCode } from '../core/types.js';
-import { OpBufferBuilder } from '../core/op-buffer.js';
+import { CanonicalSubpath } from '../core/types.js';
+import { OpBufferBuilder, replayOpsToPath } from '../core/op-buffer.js';
 import { AffineMatrix, CIRCLE_KAPPA, clamp, HALF_PI, TWO_PI } from '../core/geometry.js';
 import { parseSVGPath } from '../core/path-parser.js';
+
+/**
+ * Emit an elliptical arc into a RoughPath2D, optionally transforming every control and endpoint
+ * through `transform` while staying connected to any currently open subpath (per Canvas2D spec).
+ */
+export function emitEllipseToPath(
+  path: RoughPath2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  rotation: number,
+  startAngle: number,
+  endAngle: number,
+  counterclockwise = false,
+  transform?: AffineMatrix,
+): void {
+  if (rx < 0 || ry < 0) {
+    throw new RangeError('Ellipse radii must be non-negative.');
+  }
+
+  const cosR = Math.cos(rotation);
+  const sinR = Math.sin(rotation);
+  const tx = (x: number, y: number): number => (transform ? transform.applyX(x, y) : x);
+  const ty = (x: number, y: number): number => (transform ? transform.applyY(x, y) : y);
+
+  const rawStartX = cx + rx * Math.cos(startAngle) * cosR - ry * Math.sin(startAngle) * sinR;
+  const rawStartY = cy + rx * Math.cos(startAngle) * sinR + ry * Math.sin(startAngle) * cosR;
+  // lineTo starts a new subpath via moveTo if none is open, or connects to the active subpath
+  path.lineTo(tx(rawStartX, rawStartY), ty(rawStartX, rawStartY));
+
+  let delta = endAngle - startAngle;
+  if (!counterclockwise) {
+    if (delta >= TWO_PI) {
+      delta = TWO_PI;
+    } else if (delta < 0) {
+      delta = ((delta % TWO_PI) + TWO_PI) % TWO_PI;
+      if (delta === 0 && endAngle !== startAngle) {
+        delta = TWO_PI;
+      }
+    }
+  } else {
+    if (delta <= -TWO_PI) {
+      delta = -TWO_PI;
+    } else if (delta > 0) {
+      delta = ((delta % TWO_PI) - TWO_PI) % TWO_PI;
+      if (delta === 0 && endAngle !== startAngle) {
+        delta = -TWO_PI;
+      }
+    }
+  }
+
+  if (Math.abs(delta) < 1e-9 || (rx === 0 && ry === 0)) {
+    return;
+  }
+
+  const segCount = Math.max(1, Math.ceil(Math.abs(delta) / HALF_PI));
+  const step = delta / segCount;
+  const alpha = (4 / 3) * Math.tan(step * 0.25);
+
+  let a1 = startAngle;
+  let cos1 = Math.cos(a1);
+  let sin1 = Math.sin(a1);
+
+  for (let i = 0; i < segCount; i++) {
+    const a2 = a1 + step;
+    const cos2 = Math.cos(a2);
+    const sin2 = Math.sin(a2);
+
+    const lx1 = rx * (cos1 - alpha * sin1);
+    const ly1 = ry * (sin1 + alpha * cos1);
+    const lx2 = rx * (cos2 + alpha * sin2);
+    const ly2 = ry * (sin2 - alpha * cos2);
+    const lx3 = rx * cos2;
+    const ly3 = ry * sin2;
+
+    const c1x = cx + lx1 * cosR - ly1 * sinR;
+    const c1y = cy + lx1 * sinR + ly1 * cosR;
+    const c2x = cx + lx2 * cosR - ly2 * sinR;
+    const c2y = cy + lx2 * sinR + ly2 * cosR;
+    const ex = cx + lx3 * cosR - ly3 * sinR;
+    const ey = cy + lx3 * sinR + ly3 * cosR;
+
+    path.bezierCurveTo(
+      tx(c1x, c1y),
+      ty(c1x, c1y),
+      tx(c2x, c2y),
+      ty(c2x, c2y),
+      tx(ex, ey),
+      ty(ex, ey),
+    );
+
+    a1 = a2;
+    cos1 = cos2;
+    sin1 = sin2;
+  }
+}
 
 /**
  * Inspectable Path2D-compatible helper class for RoughContext2D.
@@ -141,83 +238,7 @@ export class RoughPath2D {
     endAngle: number,
     counterclockwise = false,
   ): void {
-    if (rx < 0 || ry < 0) {
-      throw new RangeError('Ellipse radii must be non-negative.');
-    }
-
-    const cosR = Math.cos(rotation);
-    const sinR = Math.sin(rotation);
-    const ptX = (a: number): number => cx + rx * Math.cos(a) * cosR - ry * Math.sin(a) * sinR;
-    const ptY = (a: number): number => cy + rx * Math.cos(a) * sinR + ry * Math.sin(a) * cosR;
-
-    const startX = ptX(startAngle);
-    const startY = ptY(startAngle);
-    if (!this.hasSubpath) {
-      this.moveTo(startX, startY);
-    } else {
-      this.lineTo(startX, startY);
-    }
-
-    let delta = endAngle - startAngle;
-    if (!counterclockwise) {
-      if (delta >= TWO_PI) {
-        delta = TWO_PI;
-      } else if (delta < 0) {
-        delta = ((delta % TWO_PI) + TWO_PI) % TWO_PI;
-        if (delta === 0 && endAngle !== startAngle) {
-          delta = TWO_PI;
-        }
-      }
-    } else {
-      if (delta <= -TWO_PI) {
-        delta = -TWO_PI;
-      } else if (delta > 0) {
-        delta = ((delta % TWO_PI) - TWO_PI) % TWO_PI;
-        if (delta === 0 && endAngle !== startAngle) {
-          delta = -TWO_PI;
-        }
-      }
-    }
-
-    if (Math.abs(delta) < 1e-9 || (rx === 0 && ry === 0)) {
-      return;
-    }
-
-    const segCount = Math.max(1, Math.ceil(Math.abs(delta) / HALF_PI));
-    const step = delta / segCount;
-    const alpha = (4 / 3) * Math.tan(step * 0.25);
-
-    let a1 = startAngle;
-    let cos1 = Math.cos(a1);
-    let sin1 = Math.sin(a1);
-
-    for (let i = 0; i < segCount; i++) {
-      const a2 = a1 + step;
-      const cos2 = Math.cos(a2);
-      const sin2 = Math.sin(a2);
-
-      const lx1 = rx * (cos1 - alpha * sin1);
-      const ly1 = ry * (sin1 + alpha * cos1);
-      const lx2 = rx * (cos2 + alpha * sin2);
-      const ly2 = ry * (sin2 - alpha * cos2);
-      const lx3 = rx * cos2;
-      const ly3 = ry * sin2;
-
-      const c1x = cx + lx1 * cosR - ly1 * sinR;
-      const c1y = cy + lx1 * sinR + ly1 * cosR;
-      const c2x = cx + lx2 * cosR - ly2 * sinR;
-      const c2y = cy + lx2 * sinR + ly2 * cosR;
-      const ex = cx + lx3 * cosR - ly3 * sinR;
-      const ey = cy + lx3 * sinR + ly3 * cosR;
-
-      this.builder.cubicTo(c1x, c1y, c2x, c2y, ex, ey);
-      this.cx = ex;
-      this.cy = ey;
-
-      a1 = a2;
-      cos1 = cos2;
-      sin1 = sin2;
-    }
+    emitEllipseToPath(this, cx, cy, rx, ry, rotation, startAngle, endAngle, counterclockwise);
   }
 
   arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void {
@@ -360,6 +381,7 @@ export class RoughPath2D {
   }
 
   addPath(path: RoughPath2D, transform?: DOMMatrix2DInit): void {
+    this.flushOpen();
     const m = transform
       ? new AffineMatrix(
         transform.a ?? 1,
@@ -441,34 +463,8 @@ export class RoughPath2D {
     const sps = this.getSubpaths();
     ctx.beginPath();
     for (let s = 0; s < sps.length; s++) {
-      const { ops, coords } = sps[s]!;
-      let ci = 0;
-      for (let i = 0; i < ops.length; i++) {
-        switch (ops[i]) {
-          case OpCode.MOVE:
-            ctx.moveTo(coords[ci++]!, coords[ci++]!);
-            break;
-          case OpCode.LINE:
-            ctx.lineTo(coords[ci++]!, coords[ci++]!);
-            break;
-          case OpCode.QUAD:
-            ctx.quadraticCurveTo(coords[ci++]!, coords[ci++]!, coords[ci++]!, coords[ci++]!);
-            break;
-          case OpCode.CUBIC:
-            ctx.bezierCurveTo(
-              coords[ci++]!,
-              coords[ci++]!,
-              coords[ci++]!,
-              coords[ci++]!,
-              coords[ci++]!,
-              coords[ci++]!,
-            );
-            break;
-          case OpCode.CLOSE:
-            ctx.closePath();
-            break;
-        }
-      }
+      const sp = sps[s]!;
+      replayOpsToPath(ctx, sp.ops, sp.coords);
     }
   }
 }

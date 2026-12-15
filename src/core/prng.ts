@@ -1,8 +1,7 @@
 import { PRNGHandle } from './types.js';
 
 const INV_2_32 = 1 / 4294967296;
-// 1 / sqrt(3 * (1/12)) = 2; wait: Var(U1+U2+U3) = 3/12 = 1/4, so stddev = 0.5 -> multiply by 2!
-// Actually keeping standard normal stddev = 1: (u1 + u2 + u3 - 1.5) * 2 has range [-3, 3] and stddev = 1.
+// Var(U1 + U2 + U3) = 3 * (1/12) = 1/4 => stddev = 0.5; scale by 2 for unit standard deviation on [-3, 3].
 const IRWIN_HALL_3_SCALE = 2;
 
 /**

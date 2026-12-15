@@ -82,6 +82,19 @@ function mapV4FillStyle(fillStyle: string | undefined): FillerName | undefined {
 }
 
 /**
+ * Convert Rough.js v4 `hachureAngle` (where 0° = vertical, 90° = horizontal, line slope = tan(90° - h))
+ * into v5 `fillOptions.angle` (standard mathematical orientation: 0° = horizontal, 90° = vertical),
+ * normalized to (-90, 90].
+ */
+function convertV4HachureAngle(hachureAngle: number): number {
+  let a = (((90 - hachureAngle) % 180) + 180) % 180;
+  if (a > 90) {
+    a -= 180;
+  }
+  return a === 0 ? 0 : a;
+}
+
+/**
  * Migrate a Rough.js v4 options object into clean v5 RoughOptions.
  */
 export function migrateV4Options(v4: V4Options | undefined): RoughOptions {
@@ -115,8 +128,8 @@ export function migrateV4Options(v4: V4Options | undefined): RoughOptions {
 
   const fillOptions: FillOptions = {};
   let hasFillOpts = false;
-  if (v4.hachureAngle !== undefined) {
-    fillOptions.angle = v4.hachureAngle;
+  if (v4.hachureAngle !== undefined && Number.isFinite(v4.hachureAngle)) {
+    fillOptions.angle = convertV4HachureAngle(v4.hachureAngle);
     hasFillOpts = true;
   }
   if (v4.hachureGap !== undefined && v4.hachureGap > 0) {
