@@ -40,7 +40,7 @@ export class RoughSVG {
           path.setAttribute('stroke', 'none');
           path.setAttribute('stroke-width', '0');
           path.setAttribute('fill', o.fill || '');
-          if (drawable.shape === 'curve' || drawable.shape === 'polygon') {
+          if (drawable.shape === 'curve' || drawable.shape === 'polygon' || drawable.shape === 'path') {
             path.setAttribute('fill-rule', 'evenodd');
           }
           break;
