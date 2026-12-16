@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>RoughJS compound path fill</title>
+</head>
+<body>
+  <svg width="200" height="200"></svg>
+  <script src="../../bundled/rough.js"></script>
+  <script>
+    const svg = document.querySelector('svg');
+    // Both squares wind in the same direction. The inner square should be a hole.
+    const group = rough.svg(svg).path('M10 10H190V190H10Z M50 50H150V150H50Z', {
+      fill: 'red', fillStyle: 'solid', stroke: 'none', roughness: 0
+    });
+    svg.appendChild(group);
+    const path = group.querySelector('path');
+    console.assert(path.isPointInFill(new DOMPoint(25, 25)));
+    console.assert(!path.isPointInFill(new DOMPoint(100, 100)));
+  </script>
+</body>
+</html>
