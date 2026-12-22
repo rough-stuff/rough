@@ -4,11 +4,11 @@
   "description": "Create graphics using HTML Canvas or SVG with a hand-drawn, sketchy, appearance.",
   "main": "bundled/rough.cjs.js",
   "module": "bundled/rough.esm.js",
-  "types": "bin/rough.d.ts",
+  "types": "rough.d.ts",
   "scripts": {
     "build": "rm -rf bin && tsc && rollup -c",
     "lint": "eslint --ext ts src",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "tsc && tsc --noEmit --strict --module commonjs --target es2017 --esModuleInterop tests/package-types.ts"
   },
   "repository": {
     "type": "git",
