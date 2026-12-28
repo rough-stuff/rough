@@ -2,6 +2,7 @@ import { Config, Options, Drawable, OpSet, Op, ResolvedOptions, PathInfo } from 
 import { Point } from './geometry.js';
 import { line, solidFillPolygon, patternFillPolygons, rectangle, ellipseWithParams, generateEllipseParams, linearPath, arc, patternFillArc, curve, svgPath } from './renderer.js';
 import { randomSeed } from './math.js';
+import { normalizePathData } from './path-normalize';
 import { curveToBezier } from 'points-on-curve/lib/curve-to-bezier.js';
 import { pointsOnBezierCurves } from 'points-on-curve';
 import { pointsOnPath } from 'points-on-path';
@@ -194,7 +195,7 @@ export class RoughGenerator {
     if (!d) {
       return this._d('path', paths, o);
     }
-    d = (d || '').replace(/\n/g, ' ').replace(/(-\s)/g, '-').replace('/(\s\s)/g', ' ');
+    d = normalizePathData(d);
 
     const hasFill = o.fill && o.fill !== 'transparent' && o.fill !== NOS;
     const hasStroke = o.stroke !== NOS;
