@@ -233,7 +233,7 @@ export function patternFillArc(x: number, y: number, width: number, height: numb
   }
   const increment = (stp - strt) / o.curveStepCount;
   const points: Point[] = [];
-  for (let angle = strt; angle <= stp; angle = angle + increment) {
+  for (let angle = strt; angle <= stp && (angle + increment) > angle; angle = angle + increment) {
     points.push([cx + rx * Math.cos(angle), cy + ry * Math.sin(angle)]);
   }
   points.push([cx + rx * Math.cos(stp), cy + ry * Math.sin(stp)]);
@@ -484,13 +484,14 @@ function _computeEllipsePoints(increment: number, cx: number, cy: number, rx: nu
 }
 
 function _arc(increment: number, cx: number, cy: number, rx: number, ry: number, strt: number, stp: number, offset: number, o: ResolvedOptions) {
-  const radOffset = strt + _offsetOpt(0.1, o);
+  // Keep the start jitter within a step, so that tiny arcs do not need a huge number of steps
+  const radOffset = strt + _offsetOpt(Math.min(0.1, Math.max(increment, 0)), o);
   const points: Point[] = [];
   points.push([
     _offsetOpt(offset, o) + cx + 0.9 * rx * Math.cos(radOffset - increment),
     _offsetOpt(offset, o) + cy + 0.9 * ry * Math.sin(radOffset - increment),
   ]);
-  for (let angle = radOffset; angle <= stp; angle = angle + increment) {
+  for (let angle = radOffset; angle <= stp && (angle + increment) > angle; angle = angle + increment) {
     points.push([
       _offsetOpt(offset, o) + cx + rx * Math.cos(angle),
       _offsetOpt(offset, o) + cy + ry * Math.sin(angle),
