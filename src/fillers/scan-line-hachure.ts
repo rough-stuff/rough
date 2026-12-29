@@ -15,5 +15,7 @@ export function polygonHachureLines(polygonList: Point[][], o: ResolvedOptions):
       skipOffset = gap;
     }
   }
-  return hachureLines(polygonList, gap, angle, skipOffset || 1);
+  // The scan never ends for a polygon with missing or infinite coordinates
+  const polygons = polygonList.filter((points) => points.every(([x, y]) => isFinite(x) && isFinite(y)));
+  return hachureLines(polygons, gap, angle, skipOffset || 1);
 }
